@@ -60,7 +60,9 @@ const heroCard = (camp, h, ui, pick) => {
     <div class="badge" style="background:${cls.color}" title="${cls.name}">${classIcon(h.cls)}</div>
     <div class="info"><b>${esc(h.name)}</b> <small>${cls.name}, level ${h.level} · ${xp}</small>
       <div class="bar"><i style="width:${Math.round(100 * h.hp / s.maxHp)}%"></i></div>
-      <small>HP ${h.hp}/${s.maxHp} · Armour ${s.ac} · ${s.atk.name} +${s.atk.bonus} (${s.atk.dice}${s.dmgBonus ? `+${s.dmgBonus}` : ''}) · ${s.special.name} ×${s.special.uses}</small>
+      <div class="stats"><small>HP ${h.hp}/${s.maxHp} · Armour ${s.ac}</small>
+        <small>Attack: ${s.atk.name} +${s.atk.bonus} (${s.atk.dice}${s.dmgBonus ? `+${s.dmgBonus}` : ''})</small>
+        <span class="ability" title="Limited uses, refilled every room">${s.special.name} ×${s.special.uses}</span></div>
       ${open ? heroDetails(s) : ''}</div>
     <button type="button" class="more" data-act="details" data-id="${h.id}" aria-expanded="${open}" aria-label="Details for ${esc(h.name)}">${open ? '▲' : 'ⓘ'}</button>
     ${pick ? `<b class="tick">${on ? '✓' : ''}</b>` : ''}</div>`;
@@ -80,7 +82,7 @@ function partyTab(camp, ui) {
   const room = camp.heroes.length < camp.rosterLimit;
   const recruit = room
     ? `<p class="dim">Room for ${camp.rosterLimit - camp.heroes.length} more at the tavern. Recruiting costs ${amount('gold', RECRUIT_COST)}. Pick a class to see it first.</p>
-      <div class="row">${Object.entries(CLASSES).map(([id, c]) => `<button type="button" class="class ${ui.hire === id ? 'on' : ''}" data-act="preview" data-cls="${id}">${classIcon(id, c.color)} ${c.name}</button>`).join('')}</div>
+      <div class="recruits">${Object.entries(CLASSES).map(([id, c]) => `<button type="button" class="class ${ui.hire === id ? 'on' : ''}" data-act="preview" data-cls="${id}">${classIcon(id, c.color)} ${c.name}</button>`).join('')}</div>
       ${ui.hire ? hirePreview(camp, ui.hire) : ''}`
     : `<p class="dim">The tavern is full (${camp.heroes.length} heroes). Upgrade it for more room.</p>`;
   return camp.heroes.map((h) => heroCard(camp, h, ui, false)).join('') + recruit;
@@ -125,8 +127,8 @@ export function basePanel(camp, ui) {
   const ready = waiting.some((id) => camp.readiness(id, ui.party) === 'ready');
   const badge = waiting.length
     ? ` <span class="count ${ready ? '' : 'low'}" title="${ready ? 'A quest is waiting' : 'A quest is waiting, but your party is not up to it yet'}">${ready ? waiting.length : '!'}</span>` : '';
-  return `<div class="tabs">${tabs.map(([id, name]) => `<button data-act="tab" data-tab="${id}" class="${ui.tab === id ? 'on' : ''}">${name}${id === 'quests' ? badge : ''}</button>`).join('')}
-    <button class="rest" data-act="rest">Rest a day</button></div>${body}`;
+  return `<div class="tabs"><div class="views">${tabs.map(([id, name]) => `<button data-act="tab" data-tab="${id}" class="${ui.tab === id ? 'on' : ''}">${name}${id === 'quests' ? badge : ''}</button>`).join('')}</div>
+    <button type="button" class="rest" data-act="rest" title="An action: a day passes, heroes heal and the town pays out">⏳ Rest a day</button></div>${body}`;
 }
 
 export function battlePanel(camp, ui) {

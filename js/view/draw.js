@@ -247,7 +247,9 @@ export class Stage {
     const font = (size, weight = 600) => { c.font = `${weight} ${size}px -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; };
     const label = (text, x, y) => {
       font(Math.max(11, u * 0.34));
+      c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 6; c.shadowOffsetY = 3;
       c.lineWidth = 4; c.strokeStyle = 'rgba(10,20,35,0.85)'; c.strokeText(text, x, y);
+      c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
       c.fillStyle = '#f3ecd6'; c.fillText(text, x, y);
     };
     const pill = (text, x, y, color) => {
@@ -274,6 +276,15 @@ export class Stage {
       const state = camp.readiness(id, ui.party);
       const open = state !== 'locked';
       if (ui.hover === id) glow(x, y - u * 0.1, u * 1.2, '255,231,154', 0.45);
+      const waiting = open && !camp.cleared[id];
+      if (waiting) { // a ring that spreads out from a place with a quest to do
+        const k = (t * 0.6) % 1;
+        c.lineWidth = 2;
+        for (const [rx, alpha] of [[u * 0.95, 0.9], [u * (0.95 + k * 0.45), 0.8 * (1 - k)]]) {
+          c.beginPath(); c.ellipse(x, y + u * 0.3, rx, rx * 0.42, 0, 0, Math.PI * 2);
+          c.strokeStyle = `rgba(255,231,154,${alpha})`; c.stroke();
+        }
+      }
       c.globalAlpha = open ? 1 : 0.75;
       if (id === 'warren') {
         poly(c, [[x - u * 0.75, y + u * 0.3], [x - u * 0.5, y - u * 0.35], [x - u * 0.1, y - u * 0.55], [x + u * 0.5, y - u * 0.38], [x + u * 0.75, y + u * 0.3]], '#6d6a60');
@@ -294,6 +305,9 @@ export class Stage {
         for (let i = -1; i <= 1; i++) line(c, x + i * u * 0.11, y + u * 0.04, x + i * u * 0.11, y + u * 0.32, '#8a8a96', u * 0.035);
       }
       if (id === 'lair') {
+        const shade = c.createRadialGradient(x, y, u * 0.3, x, y, u * 1.7); // the high ground around the mountain
+        shade.addColorStop(0, 'rgba(45,30,25,0.45)'); shade.addColorStop(1, 'rgba(45,30,25,0)');
+        circle(c, x, y, u * 1.7, shade);
         poly(c, [[x - u * 0.95, y + u * 0.35], [x - u * 0.35, y - u * 0.45], [x - u * 0.15, y - u * 0.75], [x + u * 0.12, y - u * 0.7], [x + u * 0.95, y + u * 0.35]], '#5b4a4a');
         if (open) glow(x, y + u * 0.2, u * 0.55, '255,120,40', 0.55 + 0.2 * Math.sin(t * 4));
         poly(c, [[x - u * 0.28, y + u * 0.35], [x - u * 0.12, y], [x + u * 0.12, y - u * 0.02], [x + u * 0.28, y + u * 0.35]], '#2a1d1d');
@@ -313,6 +327,7 @@ export class Stage {
       }
       if (camp.cleared[id]) { c.strokeStyle = '#8fe08f'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + u * 0.55, y - u * 0.62); c.lineTo(x + u * 0.7, y - u * 0.47); c.lineTo(x + u * 1.0, y - u * 0.82); c.stroke(); }
       if (ui.site === id) { c.strokeStyle = '#ffe79a'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - u * 0.1, u * 0.95, 0, Math.PI * 2); c.stroke(); }
+      if (waiting) pill('! Quest available', x, y - u * ({ warren: 0.9, crypt: 1.15, lair: 1.7 })[id] + Math.sin(t * 3) * u * 0.05, '#ffe79a');
       label(d.name, x, y + u * 0.78);
       const color = !open ? '#cfd6e6' : camp.cleared[id] || state === 'ready' ? '#8fe08f' : '#ffc366';
       pill(`${open ? '' : '🔒 '}Lv ${d.level}+`, x, y + u * 1.25, color);
