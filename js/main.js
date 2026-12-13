@@ -11,7 +11,7 @@ const PACE = 520; // milliseconds between the computer's turns
 const $ = (id) => document.getElementById(id);
 
 let camp = null;
-const ui = { tab: 'party', party: new Set(), site: null, hover: null, open: null, hire: null, mode: 'move', auto: false, marks: [], last: 0, sig: '' };
+const ui = { tab: 'party', party: new Set(), site: null, hover: null, open: null, hire: null, spot: null, mode: 'move', auto: false, marks: [], last: 0, sig: '' };
 
 function load() {
   try {
@@ -69,6 +69,13 @@ function marks() {
     } else for (const f of b.foesOf(u)) { if (dist(u, f) <= sp.range) out.push({ x: f.x, y: f.y, kind: 'hit' }); }
     return out;
   }
+  const inRange = u.acted ? [] : b.foesOf(u).filter((f) => b.attackFor(u, f));
+  if (ui.mode === 'attack') return inRange.map((f) => ({ x: f.x, y: f.y, kind: 'hit' }));
+  // enemies you could strike after walking somewhere first
+  if (!u.acted) {
+    const spots = [...b.reachable(u).keys()].map((k) => ({ x: k % 10, y: Math.floor(k / 10) }));
+    for (const f of b.foesOf(u)) if (!inRange.includes(f) && spots.some((s) => b.attackFor(u, f, s))) out.push({ x: f.x, y: f.y, kind: 'reach' });
+  }
   for (const [key, cost] of b.reachable(u)) if (cost > 0) out.push({ x: key % 10, y: Math.floor(key / 10), kind: 'move' });
   if (!u.acted) for (const f of b.foesOf(u)) { if (b.attackFor(u, f)) out.push({ x: f.x, y: f.y, kind: 'hit' }); }
   return out;
@@ -100,7 +107,9 @@ $('cv').addEventListener('pointerup', (e) => {
     if (act({ type: 'special', arg }).ok) ui.mode = 'move';
     return;
   }
-  if (alive && alive.team === 'monster') act({ type: 'attack', target: alive.id });
+  if (b.rocks.has(t.y * 10 + t.x)) { toast('Rock: nobody can walk through it. It does not block shots or spells.'); return; }
+  if (alive && alive.team === 'monster') { if (act({ type: 'attack', target: alive.id }).ok) ui.mode = 'move'; }
+  else if (ui.mode === 'attack') toast('Pick an enemy.');
   else if (!alive) act({ type: 'move', x: t.x, y: t.y });
 });
 
@@ -113,6 +122,19 @@ function hover(e) {
 }
 $('cv').addEventListener('pointermove', hover);
 $('cv').addEventListener('pointerleave', () => hover(null));
+
+// --- the mouse over a fight: rocks say what they are, and the turn order points out who is who
+$('cv').addEventListener('pointermove', (e) => {
+  if (!camp || camp.phase !== 'battle') return;
+  const r = $('cv').getBoundingClientRect();
+  const t = e.pointerType === 'mouse' && stage.tileAt(e.clientX - r.left, e.clientY - r.top);
+  $('cv').title = t && camp.battle.rocks.has(t.y * 10 + t.x) ? 'Rock: blocks movement, not shots' : '';
+});
+$('order').addEventListener('pointerover', (e) => {
+  const el = e.target.closest('[data-id]');
+  if (el && e.pointerType === 'mouse') ui.spot = Number(el.dataset.id);
+});
+$('order').addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse') ui.spot = null; });
 
 // --- taps on buttons ------------------------------------------------------------------
 document.addEventListener('click', (e) => {
@@ -142,7 +164,23 @@ document.addEventListener('click', (e) => {
       else ui.mode = ui.mode === 'special' ? 'move' : 'special';
       break;
     }
-    case 'dash': act({ type: 'dash' }); break;
+    case 'attack': {
+      const u = b.cur;
+      if (ui.mode === 'attack') ui.mode = 'move';
+      else if (b.foesOf(u).some((f) => b.attackFor(u, f))) ui.mode = 'attack';
+      else toast('No enemy in range. Move closer first.');
+      break;
+    }
+    case 'spot': { // a tap on the turn order: show who that is for a moment
+      const id = Number(d.id);
+      const u = b.unit(id);
+      ui.spot = id;
+      toast(el.title);
+      setTimeout(() => { if (ui.spot === id && !el.matches(':hover')) ui.spot = null; }, 1800);
+      if (!u) ui.spot = null;
+      break;
+    }
+    case 'dash': ui.mode = 'move'; act({ type: 'dash' }); break;
     case 'end': ui.mode = 'move'; act({ type: 'end' }); break;
     case 'auto': ui.auto = !ui.auto; ui.last = 0; break;
     case 'retreat': if (confirm('Retreat from this fight? You keep the loot so far.')) act({ type: 'retreat' }); break;

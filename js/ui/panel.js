@@ -137,17 +137,19 @@ export function battlePanel(camp, ui) {
   const mine = u.team === 'hero';
   const sp = u.special;
   const hint = !mine ? `${esc(u.name)} is acting…`
+    : ui.mode === 'attack' ? `${esc(u.atk.name)}: tap an enemy with a red crosshair.`
     : ui.mode === 'special' ? `${esc(sp.name)}: ${sp.kind === 'area' ? 'tap a square' : sp.kind === 'heal' ? 'tap an ally' : 'tap an enemy'}.`
-      : u.acted ? 'Move if you like, then end your turn.' : 'Tap a blue square to move, or an enemy to attack.';
+      : u.acted ? 'Move if you like, then end your turn.' : 'Tap a blue square to move, or a red enemy to attack. A dashed outline means move closer first.';
   const who = `<b>${esc(u.name)}</b> <small>${esc(u.team === 'hero' ? CLASSES[u.kind].name : MONSTERS[u.kind].name)} · HP ${u.hp}/${u.maxHp} · Armour ${u.ac}${mine ? ` · Moves ${u.movesLeft} · ${u.acted ? 'Action used' : 'Action ready'}` : ''}</small>`;
+  const dmg = mine ? `${u.atk.dice}${u.dmgBonus ? `+${u.dmgBonus}` : ''}` : '';
+  const controls = `<button type="button" data-act="auto" class="${ui.auto ? 'on' : ''}">Auto</button><button type="button" data-act="retreat" class="warn">Retreat</button>`;
   const buttons = mine
-    ? `<div class="row">
-        <button data-act="special" class="${ui.mode === 'special' ? 'on' : ''}" ${u.acted || u.uses <= 0 ? 'disabled' : ''} title="${esc(specialText(sp, u.atk, u.dmgBonus))}">${sp.name} (${u.uses})</button>
-        <button data-act="dash" ${u.acted ? 'disabled' : ''}>Dash</button>
-        <button data-act="end" class="primary">End turn</button>
-        <button data-act="auto" class="${ui.auto ? 'on' : ''}">Auto</button>
-        <button data-act="retreat" class="warn">Retreat</button></div>`
-    : `<div class="row"><button data-act="auto" class="${ui.auto ? 'on' : ''}">Auto</button><button data-act="retreat" class="warn">Retreat</button></div>`;
+    ? `<div class="group"><small>${u.acted ? 'Action used' : 'Action (pick one)'}</small><div class="row">
+        <button type="button" data-act="attack" class="weapon ${ui.mode === 'attack' ? 'on' : ''}" ${u.acted ? 'disabled' : ''}>⚔ ${u.atk.name} <small>+${u.atk.bonus} (${dmg})</small></button>
+        <button type="button" data-act="special" class="${ui.mode === 'special' ? 'on' : ''}" ${u.acted || u.uses <= 0 ? 'disabled' : ''} title="${esc(specialText(sp, u.atk, u.dmgBonus))}">${sp.name} (${u.uses})</button>
+        <button type="button" data-act="dash" ${u.acted ? 'disabled' : ''}>Dash</button></div></div>
+      <div class="group turn"><div class="row"><button type="button" data-act="end" class="primary">End turn</button>${controls}</div></div>`
+    : `<div class="group turn"><div class="row">${controls}</div></div>`;
   const about = mine && sp ? `<small class="about"><b>${esc(sp.name)}:</b> ${esc(specialText(sp, u.atk, u.dmgBonus))}</small>` : '';
   const log = b.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join('');
   return `<div>${who}</div><div class="hint">${hint}</div>${buttons}${about}<div class="log">${log}</div>`;
@@ -159,7 +161,8 @@ export function orderStrip(camp) {
   return b.order.map((id, i) => {
     const u = b.unit(id);
     const bg = u.team === 'hero' ? CLASSES[u.kind].color : '#a33b3b';
-    return `<i class="${i === b.turn && !b.over ? 'cur' : ''} ${u.down ? 'off' : ''} ${u.team === 'monster' ? 'foe' : ''}" style="background:${bg}" title="${esc(u.name)}">${u.team === 'hero' ? classIcon(u.kind) : u.letter}</i>`;
+    const about = `${u.name}: ${u.down ? 'down' : `HP ${u.hp}/${u.maxHp}`}`;
+    return `<i class="${i === b.turn && !b.over ? 'cur' : ''} ${u.down ? 'off' : ''} ${u.team === 'monster' ? 'foe' : ''}" style="background:${bg}" data-act="spot" data-id="${u.id}" title="${esc(about)}">${u.team === 'hero' ? classIcon(u.kind) : `${u.letter}${u.num || ''}`}</i>`;
   }).join('');
 }
 

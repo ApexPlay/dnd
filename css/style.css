@@ -118,3 +118,7 @@ small, .dim { color: var(--dim); }
   .tabs .views { gap: 4px; }
   .tabs .rest { padding: 8px; }
 }
+.group { margin-top: 4px; }
+.group.turn { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+.weapon small { color: inherit; opacity: 0.8; }
+#order i { pointer-events: auto; cursor: pointer; }

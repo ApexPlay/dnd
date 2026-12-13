@@ -101,8 +101,18 @@ function figure(c, kind, team, x, y, s, down) {
   } else if (kind === 'goblin' || kind === 'archer') {
     poly(c, [[-k * 0.24, headY], [-k * 0.55, headY - k * 0.12], [-k * 0.24, headY - k * 0.12]], color);
     poly(c, [[k * 0.24, headY], [k * 0.55, headY - k * 0.12], [k * 0.24, headY - k * 0.12]], color);
-    if (kind === 'archer') { c.strokeStyle = '#8a5a3c'; c.lineWidth = k * 0.05; c.beginPath(); c.arc(k * 0.55, -k * 0.5, k * 0.35, -1.2, 1.2); c.stroke(); }
-    else line(c, k * 0.45, -k * 0.3, k * 0.55, -k * 0.8, '#c9ccd4', k * 0.06);
+    if (kind === 'archer') { c.strokeStyle = '#8a5a3c'; c.lineWidth = k * 0.05; c.beginPath(); c.arc(k * 0.55, -k * 0.5, k * 0.35, -1.2, 1.2); c.stroke();
+      line(c, k * 0.68, -k * 0.83, k * 0.68, -k * 0.17, '#e8e4d4', k * 0.025);
+      line(c, k * 0.45, -k * 0.5, k * 1.02, -k * 0.5, '#e8e4d4', k * 0.035);
+      poly(c, [[k * 1.1, -k * 0.5], [k * 0.96, -k * 0.57], [k * 0.96, -k * 0.43]], '#c9ccd4'); }
+    else { // a scimitar: a broad blade that sweeps back
+      line(c, k * 0.42, -k * 0.22, k * 0.47, -k * 0.38, '#7a5a3a', k * 0.08);
+      c.beginPath(); c.moveTo(k * 0.42, -k * 0.38);
+      c.quadraticCurveTo(k * 0.46, -k * 0.8, k * 0.82, -k * 0.98);
+      c.quadraticCurveTo(k * 0.72, -k * 0.62, k * 0.55, -k * 0.38);
+      c.closePath(); c.fillStyle = '#dfe3ea'; c.fill();
+      line(c, k * 0.36, -k * 0.38, k * 0.6, -k * 0.37, '#c8a24a', k * 0.06);
+    }
   } else if (kind === 'orc') {
     poly(c, [[-k * 0.12, headY + k * 0.12], [-k * 0.06, headY + k * 0.02], [-k * 0.02, headY + k * 0.12]], '#fff');
     poly(c, [[k * 0.12, headY + k * 0.12], [k * 0.06, headY + k * 0.02], [k * 0.02, headY + k * 0.12]], '#fff');
@@ -408,9 +418,10 @@ export class Stage {
   // --- the battle floor ---------------------------------------------------------------
 
   layout() {
-    this.ts = Math.max(20, Math.floor(Math.min(this.w / W, (this.h - 6) / H)));
+    const top = 40; // the turn order sits here
+    this.ts = Math.max(20, Math.floor(Math.min(this.w / W, (this.h - top - 4) / H)));
     this.ox = Math.floor((this.w - this.ts * W) / 2);
-    this.oy = Math.floor((this.h - this.ts * H) / 2);
+    this.oy = top + Math.floor((this.h - top - this.ts * H) / 2);
   }
 
   tileAt(px, py) {
@@ -434,6 +445,11 @@ export class Stage {
       for (let x = 0; x < W; x++) {
         c.fillStyle = (x + y) % 2 ? '#3b3f52' : '#34384a';
         c.fillRect(ox + x * ts, oy + y * ts, ts, ts);
+        for (let i = 0; i < 4; i++) { // grit and cracks, the same every time for a square
+          const n = (x * 73 + y * 151 + i * 37) % 97;
+          c.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.18)';
+          c.fillRect(ox + x * ts + ts * (0.1 + (n % 8) / 10), oy + y * ts + ts * (0.1 + ((n >> 3) % 8) / 10), ts * (0.04 + (n % 3) * 0.02), ts * 0.03);
+        }
         if (b.rocks.has(y * W + x)) {
           poly(c, [[ox + x * ts + ts * 0.15, oy + y * ts + ts * 0.85], [ox + x * ts + ts * 0.3, oy + y * ts + ts * 0.3], [ox + x * ts + ts * 0.65, oy + y * ts + ts * 0.2], [ox + x * ts + ts * 0.9, oy + y * ts + ts * 0.8]], '#6c7080');
           poly(c, [[ox + x * ts + ts * 0.3, oy + y * ts + ts * 0.3], [ox + x * ts + ts * 0.65, oy + y * ts + ts * 0.2], [ox + x * ts + ts * 0.55, oy + y * ts + ts * 0.5]], '#8b90a2');
@@ -445,6 +461,7 @@ export class Stage {
     for (let i = 0; i <= H; i++) { c.beginPath(); c.moveTo(ox, oy + i * ts); c.lineTo(ox + W * ts, oy + i * ts); c.stroke(); }
     const colors = { move: 'rgba(90,160,255,0.35)', hit: 'rgba(255,90,70,0.45)', cast: 'rgba(255,170,60,0.4)', ally: 'rgba(90,220,140,0.4)' };
     for (const m of ui.marks || []) {
+      if (m.kind === 'reach') continue;
       c.fillStyle = colors[m.kind] || colors.move;
       c.fillRect(ox + m.x * ts + 1, oy + m.y * ts + 1, ts - 2, ts - 2);
     }
@@ -464,8 +481,17 @@ export class Stage {
         c.strokeStyle = '#ffe79a'; c.lineWidth = 3;
         c.beginPath(); c.ellipse(cx, cy + ts * 0.3, ts * 0.46, ts * 0.2, 0, 0, Math.PI * 2); c.stroke();
       }
+      if (u.id === ui.spot) { // pointed at in the turn order
+        c.strokeStyle = '#7fe7ff'; c.lineWidth = 3;
+        c.strokeRect(cx - ts * 0.48, cy - ts * 0.48, ts * 0.96, ts * 0.96);
+      }
       const bob = u === cur ? Math.sin(now / 160) * 1.5 : 0;
       figure(c, u.kind, u.team, cx, cy + ts * 0.3 + bob, ts * 0.78, u.down);
+      if (u.num && !u.down) { // the same number as in the turn order
+        circle(c, cx - ts * 0.33, cy - ts * 0.33, ts * 0.15, '#a33b3b', '#fff');
+        c.fillStyle = '#fff'; c.font = `800 ${Math.round(ts * 0.2)}px system-ui, sans-serif`;
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(u.num, cx - ts * 0.33, cy - ts * 0.32); c.textBaseline = 'alphabetic';
+      }
       if (!u.down) {
         const bw = ts * 0.72, bx = cx - bw / 2, by = cy + ts * 0.4;
         c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(bx - 1, by - 1, bw + 2, 6);
@@ -475,6 +501,17 @@ export class Stage {
       }
     }
     for (const m of ui.marks || []) {
+      const mx = ox + (m.x + 0.5) * ts, my = oy + (m.y + 0.5) * ts;
+      if (m.kind === 'reach') { // could be struck after moving
+        c.setLineDash([5, 4]); c.strokeStyle = 'rgba(255,120,100,0.85)'; c.lineWidth = 2;
+        c.strokeRect(ox + m.x * ts + 3, oy + m.y * ts + 3, ts - 6, ts - 6);
+        c.setLineDash([]);
+      }
+      if (m.kind === 'hit') { // a crosshair on an enemy in range
+        const r = ts * 0.36;
+        circle(c, mx, my, r, null, '#ff6a55');
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(c, mx + dx * r * 0.7, my + dy * r * 0.7, mx + dx * r * 1.3, my + dy * r * 1.3, '#ff6a55', 2);
+      }
       if (m.kind === 'hit' || m.kind === 'cast') {
         c.strokeStyle = m.kind === 'hit' ? '#ff6a55' : '#ffb04a'; c.lineWidth = 2;
         c.strokeRect(ox + m.x * ts + 2, oy + m.y * ts + 2, ts - 4, ts - 4);

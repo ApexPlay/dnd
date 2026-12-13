@@ -43,14 +43,16 @@ export class Battle {
       const m = MONSTERS[k];
       const [x, y] = MONSTER_CELLS[i];
       this.units.push({
+        // two or more of a kind are numbered, so you can tell which one is which
+        num: kinds.filter((o) => o === k).length > 1 ? kinds.slice(0, i + 1).filter((o) => o === k).length : 0,
         id: this.nextId++, team: 'monster', kind: k, name: m.name, letter: m.letter, x, y,
         hp: m.hp, maxHp: m.hp, ac: m.ac, speed: m.speed, init: m.init, atk: m.attack, ranged: m.ranged || null,
         dmgBonus: 0, keepDistance: !!m.keepDistance, boss: !!m.boss, xp: m.xp, save: m.boss ? 2 : 1, down: false,
       });
     });
+    for (const u of this.units) if (u.num) u.name = `${u.name} ${u.num}`;
     for (const u of this.units) u.rolled = d20(this.rng) + u.init;
     this.order = this.units.slice().sort((a, b) => b.rolled - a.rolled || b.init - a.init || a.id - b.id).map((u) => u.id);
-    this.say(`Initiative: ${this.order.map((id) => this.unit(id).name).join(', ')}.`);
     this.turn = -1;
     this.advance();
   }
