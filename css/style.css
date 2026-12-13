@@ -70,3 +70,35 @@ small, .dim { color: var(--dim); }
 .loot { display: flex; justify-content: center; gap: 16px; margin: 8px 0; font-weight: 600; }
 .lvl { color: #8fe08f; }
 .noscript { padding: 20px; }
+
+#top .res { gap: 6px; }
+#top button.stat { background: none; border-color: transparent; padding: 2px 6px; font-weight: 600; white-space: nowrap; }
+#top button.stat:hover { border-color: var(--line); }
+#top .res small { font-size: 12px; }
+.badge svg { width: 24px; height: 24px; }
+#order i svg { width: 17px; height: 17px; }
+.class svg { width: 18px; height: 18px; vertical-align: -3px; }
+.card-item.hero { align-items: flex-start; }
+.card-item .more { padding: 4px 9px; flex: none; }
+.tick { width: 1em; flex: none; }
+.details { margin: 8px 0; font-size: 13px; }
+.details dt { font-weight: 700; margin-top: 6px; }
+.details dd { margin: 0; color: var(--dim); }
+.hire { margin-top: 10px; align-items: flex-start; }
+.card-item.locked { opacity: 0.65; }
+.tag { display: inline-block; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; margin: 2px 0; }
+.tag.ready { border-color: var(--good); color: var(--good); }
+.tag.low { border-color: #e8a13a; color: #ffc366; }
+.count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--good); color: #10151f; font: 800 12px/18px system-ui; }
+.count.low { background: #e8a13a; }
+.about { display: block; margin-top: 6px; font-size: 13px; }
+.amt { white-space: nowrap; }
+.tabs button { white-space: nowrap; }
+@media (max-width: 520px) {
+  #top { gap: 4px; padding: 8px 6px; }
+  #top .res { gap: 0; }
+  #top button.stat { padding: 2px 4px; }
+  #top .res .name { display: none; }
+  .tabs { gap: 4px; }
+  .tabs button { font-size: 14px; padding: 8px 2px; }
+}

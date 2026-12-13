@@ -133,6 +133,7 @@ export class Stage {
     this.seen = 0;
     this.shown = new Map(); // where each unit is drawn: it glides to where it really is
     this.cache = null;
+    this.still = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.resize();
   }
 
@@ -183,6 +184,31 @@ export class Stage {
     shape(1.04); c.fillStyle = '#e0cf9a'; c.fill();
     shape(0.97); c.fillStyle = '#5b8f46'; c.fill();
     shape(0.7); c.fillStyle = '#6a9d4f'; c.fill();
+    // higher ground, lit from the top left, and tufts of grass
+    for (let i = 0; i < 5; i++) {
+      const x = cx + (rng.next() - 0.5) * rx, y = cy + (rng.next() - 0.5) * ry;
+      const r = Math.min(this.w, this.h) * (0.07 + rng.next() * 0.07);
+      const hill = c.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+      hill.addColorStop(0, 'rgba(190,220,120,0.35)'); hill.addColorStop(0.7, 'rgba(120,160,80,0.12)'); hill.addColorStop(1, 'rgba(30,60,30,0)');
+      circle(c, x, y, r, hill);
+    }
+    for (let i = 0; i < 260; i++) {
+      const x = cx + (rng.next() - 0.5) * rx * 1.7, y = cy + (rng.next() - 0.5) * ry * 1.7;
+      if (((x - cx) / (rx * 0.85)) ** 2 + ((y - cy) / (ry * 0.85)) ** 2 > 1) continue;
+      const shade = rng.next() < 0.5 ? 'rgba(35,80,35,0.45)' : 'rgba(180,215,120,0.35)';
+      line(c, x, y, x - 2, y - 4, shade, 1.2);
+      line(c, x, y, x + 2, y - 4, shade, 1.2);
+    }
+    this.shore = (ctx, k) => {
+      ctx.beginPath();
+      for (let i = 0; i <= 90; i++) {
+        const t = (i / 90) * Math.PI * 2;
+        const r = k * (1 + 0.1 * Math.sin(3 * t + a) + 0.06 * Math.sin(5 * t + b) + 0.03 * Math.sin(9 * t));
+        const x = cx + Math.cos(t) * rx * r, y = cy + Math.sin(t) * ry * r;
+        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+    };
     for (let i = 0; i < 70; i++) {
       const x = this.w * (0.1 + rng.next() * 0.8), y = this.h * (0.1 + rng.next() * 0.8);
       const near = Object.values(SITES).some((p) => Math.hypot(p.x * this.w - x, p.y * this.h - y) < Math.min(this.w, this.h) * 0.14);
@@ -204,48 +230,162 @@ export class Stage {
     return cv;
   }
 
-  drawBase(camp, ui) {
+  drawBase(camp, ui, now = 0) {
     const c = this.ctx;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.drawImage(this.island(camp.seed), 0, 0, this.w, this.h);
     const u = Math.min(this.w, this.h) / 9;
+    const t = this.still ? 0 : now / 1000; // the clock for everything that moves
+    // waves running in to the shore
+    c.lineWidth = 2;
+    for (let i = 0; i < 2; i++) {
+      const k = (t * 0.22 + i / 2) % 1;
+      this.shore(c, 1.11 - k * 0.07);
+      c.strokeStyle = `rgba(220,240,255,${0.35 * Math.sin(k * Math.PI)})`;
+      c.stroke();
+    }
+    const font = (size, weight = 600) => { c.font = `${weight} ${size}px -apple-system, system-ui, sans-serif`; c.textAlign = 'center'; };
     const label = (text, x, y) => {
-      c.font = `600 ${Math.max(11, u * 0.34)}px -apple-system, system-ui, sans-serif`;
-      c.textAlign = 'center';
+      font(Math.max(11, u * 0.34));
       c.lineWidth = 4; c.strokeStyle = 'rgba(10,20,35,0.85)'; c.strokeText(text, x, y);
       c.fillStyle = '#f3ecd6'; c.fillText(text, x, y);
     };
-    // the town grows with its buildings
-    const t = SITES.town;
-    const tx = t.x * this.w, ty = t.y * this.h;
-    const level = Object.values(camp.buildings).reduce((a, b) => a + b, 0);
-    const houses = Math.min(9, 2 + Math.floor(level / 2));
-    for (let i = 0; i < houses; i++) {
-      const hx = tx + ((i % 3) - 1) * u * 0.75, hy = ty + (Math.floor(i / 3) - 1) * u * 0.5;
-      c.fillStyle = '#b5703f'; c.fillRect(hx - u * 0.25, hy - u * 0.2, u * 0.5, u * 0.3);
-      poly(c, [[hx - u * 0.32, hy - u * 0.2], [hx + u * 0.32, hy - u * 0.2], [hx, hy - u * 0.5]], '#8f3b2e');
-    }
-    label('Your town', tx, ty + u * 1.0);
+    const pill = (text, x, y, color) => {
+      const size = Math.max(10, u * 0.27);
+      font(size, 700);
+      const w = c.measureText(text).width + size;
+      c.fillStyle = 'rgba(10,20,35,0.88)'; c.beginPath(); // a lozenge made of two half circles: older iPads have no roundRect
+      c.arc(x - w / 2 + size * 0.75, y, size * 0.75, Math.PI / 2, Math.PI * 1.5);
+      c.arc(x + w / 2 - size * 0.75, y, size * 0.75, -Math.PI / 2, Math.PI / 2);
+      c.closePath(); c.fill();
+      c.strokeStyle = color; c.lineWidth = 1.5; c.stroke();
+      c.fillStyle = color; c.textBaseline = 'middle'; c.fillText(text, x, y + 0.5); c.textBaseline = 'alphabetic';
+    };
+    const glow = (x, y, r, rgb, a) => {
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      circle(c, x, y, r, g);
+    };
+    this.drawTown(camp, ui, u, t);
+    label('Your town', SITES.town.x * this.w, SITES.town.y * this.h + u * 1.1);
     for (const [id, d] of Object.entries(DUNGEONS)) {
       const s = SITES[id];
       const x = s.x * this.w, y = s.y * this.h;
-      const open = camp.unlocked(id);
-      c.globalAlpha = open ? 1 : 0.45;
-      if (id === 'warren') { poly(c, [[x - u * 0.7, y + u * 0.3], [x - u * 0.45, y - u * 0.4], [x + u * 0.45, y - u * 0.4], [x + u * 0.7, y + u * 0.3]], '#6d6a60'); c.fillStyle = '#16120d'; c.beginPath(); c.ellipse(x, y + u * 0.1, u * 0.28, u * 0.32, 0, Math.PI, 0); c.fill(); }
-      if (id === 'crypt') { c.fillStyle = '#8a8a96'; for (let i = -1; i <= 1; i++) { c.beginPath(); c.arc(x + i * u * 0.45, y - u * 0.05, u * 0.2, Math.PI, 0); c.lineTo(x + i * u * 0.45 + u * 0.2, y + u * 0.3); c.lineTo(x + i * u * 0.45 - u * 0.2, y + u * 0.3); c.fill(); } }
-      if (id === 'lair') { poly(c, [[x - u * 0.9, y + u * 0.35], [x - u * 0.1, y - u * 0.7], [x + u * 0.9, y + u * 0.35]], '#5b4a4a'); poly(c, [[x - u * 0.25, y + u * 0.35], [x, y - u * 0.1], [x + u * 0.25, y + u * 0.35]], '#2a1d1d'); circle(c, x, y - u * 0.9, u * 0.14, '#e8553a'); }
+      const state = camp.readiness(id, ui.party);
+      const open = state !== 'locked';
+      if (ui.hover === id) glow(x, y - u * 0.1, u * 1.2, '255,231,154', 0.45);
+      c.globalAlpha = open ? 1 : 0.75;
+      if (id === 'warren') {
+        poly(c, [[x - u * 0.75, y + u * 0.3], [x - u * 0.5, y - u * 0.35], [x - u * 0.1, y - u * 0.55], [x + u * 0.5, y - u * 0.38], [x + u * 0.75, y + u * 0.3]], '#6d6a60');
+        c.fillStyle = '#16120d'; c.beginPath(); c.ellipse(x, y + u * 0.3, u * 0.3, u * 0.5, 0, Math.PI, 0); c.fill();
+        for (const side of [-1, 1]) { line(c, x + side * u * 0.36, y + u * 0.3, x + side * u * 0.33, y - u * 0.2, '#7a5a3a', u * 0.08); }
+        line(c, x - u * 0.4, y - u * 0.2, x + u * 0.4, y - u * 0.2, '#7a5a3a', u * 0.08);
+        for (const side of [-1, 1]) circle(c, x + side * u * 0.09, y + u * 0.08, u * 0.035, '#c8f26a');
+      }
+      if (id === 'crypt') { // a skull for a gate
+        for (const side of [-1, 1]) {
+          c.fillStyle = '#8a8a96'; c.beginPath(); c.arc(x + side * u * 0.75, y - u * 0.05, u * 0.17, Math.PI, 0); c.lineTo(x + side * u * 0.75 + u * 0.17, y + u * 0.3); c.lineTo(x + side * u * 0.75 - u * 0.17, y + u * 0.3); c.fill();
+        }
+        circle(c, x, y - u * 0.3, u * 0.5, '#cfcbbd');
+        c.fillStyle = '#cfcbbd'; c.fillRect(x - u * 0.34, y - u * 0.1, u * 0.68, u * 0.42);
+        for (const side of [-1, 1]) circle(c, x + side * u * 0.2, y - u * 0.34, u * 0.13, '#1c1a24');
+        poly(c, [[x, y - u * 0.2], [x - u * 0.07, y - u * 0.06], [x + u * 0.07, y - u * 0.06]], '#1c1a24');
+        c.fillStyle = '#1c1a24'; c.fillRect(x - u * 0.2, y + u * 0.04, u * 0.4, u * 0.28);
+        for (let i = -1; i <= 1; i++) line(c, x + i * u * 0.11, y + u * 0.04, x + i * u * 0.11, y + u * 0.32, '#8a8a96', u * 0.035);
+      }
+      if (id === 'lair') {
+        poly(c, [[x - u * 0.95, y + u * 0.35], [x - u * 0.35, y - u * 0.45], [x - u * 0.15, y - u * 0.75], [x + u * 0.12, y - u * 0.7], [x + u * 0.95, y + u * 0.35]], '#5b4a4a');
+        if (open) glow(x, y + u * 0.2, u * 0.55, '255,120,40', 0.55 + 0.2 * Math.sin(t * 4));
+        poly(c, [[x - u * 0.28, y + u * 0.35], [x - u * 0.12, y], [x + u * 0.12, y - u * 0.02], [x + u * 0.28, y + u * 0.35]], '#2a1d1d');
+        glow(x - u * 0.02, y - u * 0.78, u * 0.3, '255,110,50', 0.9);
+        for (let i = 0; i < 6; i++) { // embers rising
+          const k = (t * 0.4 + i / 6) % 1;
+          circle(c, x + Math.sin(i * 2.4 + t) * u * 0.22, y - u * 0.75 - k * u * 0.75, u * 0.04 * (1 - k) + 0.5, `rgba(255,${150 + i * 12},60,${1 - k})`);
+        }
+      }
       c.globalAlpha = 1;
-      if (!open) { c.fillStyle = 'rgba(10,20,35,0.8)'; c.fillRect(x - u * 0.18, y - u * 0.05, u * 0.36, u * 0.3); c.strokeStyle = '#d9d9e0'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - u * 0.05, u * 0.12, Math.PI, 0); c.stroke(); }
-      if (camp.cleared[id]) { c.strokeStyle = '#8fe08f'; c.lineWidth = 5; c.beginPath(); c.moveTo(x - u * 0.2, y - u * 0.95); c.lineTo(x - u * 0.05, y - u * 0.8); c.lineTo(x + u * 0.28, y - u * 1.15); c.stroke(); }
+      if (!open) { // a padlock with a light behind it, beside the place so it does not hide it
+        const lx = x + u * 0.8, ly = y + u * 0.05;
+        glow(lx, ly, u * 0.5, '255,210,90', 0.6 + 0.2 * Math.sin(t * 2.5));
+        c.strokeStyle = '#ffe79a'; c.lineWidth = Math.max(2, u * 0.08); c.beginPath(); c.arc(lx, ly - u * 0.05, u * 0.14, Math.PI, 0); c.stroke();
+        c.fillStyle = '#ffd24a'; c.fillRect(lx - u * 0.22, ly - u * 0.05, u * 0.44, u * 0.34);
+        circle(c, lx, ly + u * 0.1, u * 0.055, '#4a3608');
+      }
+      if (camp.cleared[id]) { c.strokeStyle = '#8fe08f'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + u * 0.55, y - u * 0.62); c.lineTo(x + u * 0.7, y - u * 0.47); c.lineTo(x + u * 1.0, y - u * 0.82); c.stroke(); }
       if (ui.site === id) { c.strokeStyle = '#ffe79a'; c.lineWidth = 3; c.beginPath(); c.arc(x, y - u * 0.1, u * 0.95, 0, Math.PI * 2); c.stroke(); }
       label(d.name, x, y + u * 0.78);
+      const color = !open ? '#cfd6e6' : camp.cleared[id] || state === 'ready' ? '#8fe08f' : '#ffc366';
+      pill(`${open ? '' : '🔒 '}Lv ${d.level}+`, x, y + u * 1.25, color);
     }
+    // what the mouse is over
+    if (ui.hover) {
+      const s = SITES[ui.hover];
+      const d = DUNGEONS[ui.hover];
+      const state = d && camp.readiness(ui.hover, ui.party);
+      const text = !d ? 'Open the Town tab' : state === 'locked' ? `Clear the ${DUNGEONS[d.needs].name} to unlock`
+        : state === 'ready' ? 'Party ready: see the quest' : state === 'none' ? 'Pick heroes on the Quests tab' : state === 'few' ? 'Bring more heroes' : state === 'hurt' ? 'Party is hurt: rest first' : 'Party under-levelled';
+      font(Math.max(10, u * 0.27), 700);
+      const half = c.measureText(text).width / 2 + 12;
+      pill(text, Math.max(half, Math.min(this.w - half, s.x * this.w)), Math.max(14, s.y * this.h - u * 1.55), '#ffe79a');
+    }
+  }
+
+  /** The town: a wall, a tavern with its sign, and more houses as it grows, with smoke from the chimneys. */
+  drawTown(camp, ui, u, t) {
+    const c = this.ctx;
+    const x = SITES.town.x * this.w, y = SITES.town.y * this.h;
+    if (ui.hover === 'town') {
+      const g = c.createRadialGradient(x, y, 0, x, y, u * 1.7);
+      g.addColorStop(0, 'rgba(255,231,154,0.55)'); g.addColorStop(1, 'rgba(255,231,154,0)');
+      circle(c, x, y, u * 1.7, g);
+    }
+    const level = Object.values(camp.buildings).reduce((a, b) => a + b, 0);
+    const houses = Math.min(8, 2 + Math.floor(level / 2));
+    const wall = (from, to) => { // half of the ring: the back goes behind the houses, the front before them
+      c.beginPath(); c.ellipse(x, y + u * 0.05, u * 1.35, u * 0.78, 0, from, to);
+      c.strokeStyle = '#8d8a80'; c.lineWidth = u * 0.16; c.stroke();
+      for (let i = 0; i <= 6; i++) {
+        const a = from + ((to - from) * i) / 6;
+        const px = x + Math.cos(a) * u * 1.35, py = y + u * 0.05 + Math.sin(a) * u * 0.78;
+        c.fillStyle = '#a9a598'; c.fillRect(px - u * 0.08, py - u * 0.2, u * 0.16, u * 0.26);
+      }
+    };
+    wall(Math.PI, Math.PI * 2);
+    const house = (hx, hy, i, wide = 1) => {
+      c.fillStyle = '#d9b98a'; c.fillRect(hx - u * 0.25 * wide, hy - u * 0.2, u * 0.5 * wide, u * 0.32);
+      c.fillStyle = '#6b4a35'; c.fillRect(hx + u * 0.1 * wide, hy - u * 0.5, u * 0.09, u * 0.22);
+      poly(c, [[hx - u * 0.32 * wide, hy - u * 0.2], [hx + u * 0.32 * wide, hy - u * 0.2], [hx, hy - u * 0.52]], i % 2 ? '#8f3b2e' : '#a24b32');
+      c.fillStyle = '#ffd97a'; c.fillRect(hx - u * 0.15 * wide, hy - u * 0.08, u * 0.1, u * 0.1);
+      for (let p = 0; p < 3; p++) {
+        const k = (t * 0.3 + p / 3 + i * 0.37) % 1;
+        circle(c, hx + u * 0.145 * wide + Math.sin(k * 3 + i) * u * 0.08, hy - u * 0.55 - k * u * 0.5, u * (0.05 + k * 0.08), `rgba(225,228,235,${0.45 * (1 - k)})`);
+      }
+    };
+    const spots = [[-0.75, -0.25], [0.75, -0.25], [0, -0.42], [-0.75, 0.3], [0.75, 0.3], [-0.38, -0.02], [0.38, -0.02], [0, 0.05]];
+    const placed = spots.slice(0, houses - 1).concat([[0, 0.45]]).sort((p, q) => p[1] - q[1]);
+    placed.forEach(([dx, dy], i) => {
+      const tavern = dx === 0 && dy === 0.45;
+      house(x + dx * u, y + dy * u, i, tavern ? 1.4 : 1);
+      if (tavern) { // the sign: a mug on a board
+        const sx = x + u * 0.56, sy = y + u * 0.34;
+        line(c, sx, sy + u * 0.25, sx, sy - u * 0.18, '#5b4330', u * 0.07);
+        c.fillStyle = '#4a3322'; c.fillRect(sx - u * 0.25, sy - u * 0.55, u * 0.5, u * 0.44);
+        c.fillStyle = '#ffc83a'; c.fillRect(sx - u * 0.14, sy - u * 0.4, u * 0.2, u * 0.24);
+        c.lineWidth = u * 0.05; c.strokeStyle = '#ffc83a';
+        c.beginPath(); c.arc(sx + u * 0.06, sy - u * 0.28, u * 0.09, -Math.PI / 2, Math.PI / 2); c.stroke();
+        for (let f = 0; f < 3; f++) circle(c, sx - u * (0.11 - f * 0.07), sy - u * 0.42, u * 0.055, '#fff');
+      }
+    });
+    wall(0, Math.PI * 0.36);
+    wall(Math.PI * 0.64, Math.PI);
   }
 
   siteAt(px, py) {
     const u = Math.min(this.w, this.h) / 9;
     for (const [id, s] of Object.entries(SITES)) {
-      if (Math.hypot(s.x * this.w - px, s.y * this.h - py) < u * 1.1) return id;
+      const dx = px - s.x * this.w, dy = py - s.y * this.h;
+      // the place itself, or the name and level written under it
+      if (Math.hypot(dx, dy) < u * 1.1 || (Math.abs(dx) < u && dy > 0 && dy < u * 1.5)) return id;
     }
     return null;
   }

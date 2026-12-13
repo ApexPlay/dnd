@@ -243,4 +243,17 @@ section('The whole game');
   check(defeats / seeds > 0.1 && defeats / seeds < 3, `but loses now and then, so it is not trivial (${(defeats / seeds).toFixed(1)} defeats a game)`);
   check(Object.keys(DUNGEONS).length === 3 && RECRUIT_COST > 0, 'there are three dungeons to clear');
 }
+section('Readiness');
+{
+  const c = new Campaign(7);
+  const all = c.heroes.map((h) => h.id);
+  check(c.readiness('crypt', all) === 'locked', 'a locked place says so');
+  check(c.readiness('warren', []) === 'none', 'nobody picked');
+  check(c.readiness('warren', all.slice(0, 1)) === 'few', 'one hero is too few');
+  check(c.readiness('warren', all) === 'ready', 'a fresh party is ready for the first place');
+  for (const h of c.heroes) h.hp = 1;
+  check(c.readiness('warren', all) === 'hurt', 'a hurt party is told to rest');
+  c.cleared.warren = true;
+  check(c.readiness('crypt', all) === 'low', 'level 1 is too low for the crypt');
+}
 finish('sim');

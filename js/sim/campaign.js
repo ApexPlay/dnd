@@ -56,6 +56,16 @@ export class Campaign {
     return Object.fromEntries(Object.entries(BUILDINGS[id].cost).map(([r, n]) => [r, n * next]));
   }
   unlocked(id) { const need = DUNGEONS[id].needs; return !need || !!this.cleared[need]; }
+  /** How a party measures up to a dungeon: 'locked', 'none' (nobody picked), 'few' (under 3), 'low' (level), 'hurt' (under 2/3 HP) or 'ready'. */
+  readiness(id, party) {
+    if (!this.unlocked(id)) return 'locked';
+    const heroes = [...party].map((i) => this.hero(i)).filter(Boolean);
+    if (!heroes.length) return 'none';
+    const mean = (f) => heroes.reduce((n, h) => n + f(h), 0) / heroes.length;
+    if (mean((h) => h.level) < DUNGEONS[id].level) return 'low';
+    if (heroes.length < 3) return 'few';
+    return mean((h) => h.hp / this.stats(h).maxHp) < 2 / 3 ? 'hurt' : 'ready';
+  }
   income() {
     const b = this.buildings;
     return { gold: 5 + 5 * b.tavern, timber: 2 * b.sawmill, iron: 2 * b.mine };

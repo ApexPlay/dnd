@@ -1,37 +1,87 @@
 // The text and buttons around the picture: the top bar, the panel below it, and the pop-ups.
 // These only build HTML from the game; main.js listens for the taps (every button has a data-act).
 import { CLASSES, MONSTERS, BUILDINGS, DUNGEONS, LEVEL_XP, RECRUIT_COST } from '../data.js';
+import { heroStats } from '../sim/stats.js';
+import { classIcon } from './icons.js';
 
 const ICON = { gold: '🪙', timber: '🪵', iron: '🔩' };
+export const RESOURCE_NAMES = { gold: 'Gold', timber: 'Timber', iron: 'Iron' };
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const cost = (c) => Object.entries(c).map(([r, n]) => `${n}${ICON[r]}`).join(' ');
+const amount = (r, n) => `<span class="amt">${n}${ICON[r]}</span>`; // never split across two lines
+const cost = (c) => Object.entries(c).map(([r, n]) => amount(r, n)).join(' ');
 
 export function topBar(camp) {
   const inc = camp.income();
-  return `<div class="res">
-      <span>${ICON.gold} ${camp.res.gold}</span><span>${ICON.timber} ${camp.res.timber}</span><span>${ICON.iron} ${camp.res.iron}</span>
-      <span><small>Day</small> ${camp.day}</span>
+  const res = Object.entries(RESOURCE_NAMES).map(([r, name]) => {
+    const tip = `${name}: you have ${camp.res[r]}, and the town earns ${inc[r]} a day.`;
+    return `<button type="button" class="stat" data-act="info" data-info="${tip}" title="${tip}" aria-label="${tip}">
+      ${ICON[r]} ${camp.res[r]} <small><span class="name">${name}</span>${inc[r] ? ` +${inc[r]}` : ''}</small></button>`;
+  }).join('');
+  const day = 'A day passes when you rest or come back from a dungeon. The town pays out each day.';
+  return `<div class="res">${res}
+      <button type="button" class="stat" data-act="info" data-info="${day}" title="${day}"><small>Day</small> ${camp.day}</button>
     </div>
-    <button data-act="menu" type="button">Menu</button>`
-    + (camp.phase === 'base' ? `<span hidden>${inc.gold}</span>` : '');
+    <button data-act="menu" type="button">Menu</button>`;
+}
+
+const squares = (n) => (n <= 1 ? 'next to you' : `up to ${n} squares away`);
+
+/** What a special move does, in numbers. */
+function specialText(sp, atk, bonus = 0) {
+  switch (sp.kind) {
+    case 'selfheal': return `Heals yourself ${sp.dice}.`;
+    case 'heal': return `Heals one ally ${sp.dice}, ${squares(sp.range)}. Stands up a fallen hero.`;
+    case 'area': return `${sp.dice} damage to every enemy within ${sp.radius} square of the one you pick (${sp.radius * 2 + 1}×${sp.radius * 2 + 1}), ${squares(sp.range)}. A save (DC ${sp.dc}) halves it.`;
+    case 'attack': return `+${sp.bonus} to hit, ${sp.dice}${bonus ? `+${bonus}` : ''} damage, ${squares(sp.range)}. Rolls twice and keeps the better roll.`;
+    case 'multi': return `${sp.shots} ${atk.name} shots at one enemy, ${squares(sp.range)}.`;
+    default: return sp.info;
+  }
+}
+
+/** The long form of a hero's numbers, for a card that has been opened up. */
+function heroDetails(s) {
+  const dmg = `${s.atk.dice}${s.dmgBonus ? `+${s.dmgBonus}` : ''}`;
+  return `<dl class="details">
+    <dt>${s.atk.name}</dt><dd>d20+${s.atk.bonus} to hit, ${dmg} damage, ${s.atk.range > 1 ? `range ${s.atk.range}` : 'melee'}.${s.atk.sneak ? ` Sneak attack +${s.atk.sneak} when an ally is next to the target.` : ''}</dd>
+    <dt>${s.special.name} ×${s.special.uses}</dt><dd>${specialText(s.special, s.atk, s.dmgBonus)} Uses refill every room.</dd>
+    <dt>Armour ${s.ac}</dt><dd>An attack has to total ${s.ac} or more to hit. A natural 20 always hits.</dd>
+    <dt>Moves ${s.speed}</dt><dd>Squares each turn. Initiative +${s.init}.</dd>
+  </dl>`;
 }
 
 const heroCard = (camp, h, ui, pick) => {
   const s = camp.stats(h);
+  const cls = CLASSES[h.cls];
   const next = LEVEL_XP[h.level];
   const xp = next ? `XP ${h.xp}/${next}` : 'Top level';
   const on = ui.party.has(h.id);
-  return `<div class="card-item ${pick && on ? 'on' : ''}" ${pick ? `data-act="pick" data-id="${h.id}"` : ''}>
-    <div class="badge" style="background:${CLASSES[h.cls].color}">${CLASSES[h.cls].letter}</div>
-    <div class="info"><b>${esc(h.name)}</b> <small>${CLASSES[h.cls].name}, level ${h.level} · ${xp}</small>
+  const open = ui.open === h.id;
+  return `<div class="card-item hero ${pick && on ? 'on' : ''}" ${pick ? `data-act="pick" data-id="${h.id}"` : ''}>
+    <div class="badge" style="background:${cls.color}" title="${cls.name}">${classIcon(h.cls)}</div>
+    <div class="info"><b>${esc(h.name)}</b> <small>${cls.name}, level ${h.level} · ${xp}</small>
       <div class="bar"><i style="width:${Math.round(100 * h.hp / s.maxHp)}%"></i></div>
-      <small>HP ${h.hp}/${s.maxHp} · Armour ${s.ac} · ${s.atk.name} +${s.atk.bonus} (${s.atk.dice}${s.dmgBonus ? `+${s.dmgBonus}` : ''}) · ${s.special.name} ×${s.special.uses}</small></div>
-    ${pick ? `<b>${on ? '✓' : ''}</b>` : ''}</div>`;
+      <small>HP ${h.hp}/${s.maxHp} · Armour ${s.ac} · ${s.atk.name} +${s.atk.bonus} (${s.atk.dice}${s.dmgBonus ? `+${s.dmgBonus}` : ''}) · ${s.special.name} ×${s.special.uses}</small>
+      ${open ? heroDetails(s) : ''}</div>
+    <button type="button" class="more" data-act="details" data-id="${h.id}" aria-expanded="${open}" aria-label="Details for ${esc(h.name)}">${open ? '▲' : 'ⓘ'}</button>
+    ${pick ? `<b class="tick">${on ? '✓' : ''}</b>` : ''}</div>`;
 };
 
+/** A look at a new hero before paying for them. */
+function hirePreview(camp, id) {
+  const cls = CLASSES[id];
+  const s = heroStats({ cls: id, level: 1 }, camp.buildings);
+  return `<div class="card-item on hire"><div class="badge" style="background:${cls.color}">${classIcon(id)}</div>
+    <div class="info"><b>${cls.name}</b> <small>joins at level 1 · HP ${s.maxHp}</small>${heroDetails(s)}
+      <div class="row"><button type="button" class="primary" data-act="recruit" data-cls="${id}" ${camp.res.gold < RECRUIT_COST ? 'disabled' : ''}>Hire for ${amount('gold', RECRUIT_COST)}</button>
+      <button type="button" data-act="preview" data-cls="">Cancel</button></div></div></div>`;
+}
+
 function partyTab(camp, ui) {
-  const recruit = camp.heroes.length < camp.rosterLimit
-    ? `<p class="dim">Room for ${camp.rosterLimit - camp.heroes.length} more at the tavern. Recruiting costs ${RECRUIT_COST} ${ICON.gold}.</p><div class="row">${Object.entries(CLASSES).map(([id, c]) => `<button data-act="recruit" data-cls="${id}" ${camp.res.gold < RECRUIT_COST ? 'disabled' : ''}>${c.name}</button>`).join('')}</div>`
+  const room = camp.heroes.length < camp.rosterLimit;
+  const recruit = room
+    ? `<p class="dim">Room for ${camp.rosterLimit - camp.heroes.length} more at the tavern. Recruiting costs ${amount('gold', RECRUIT_COST)}. Pick a class to see it first.</p>
+      <div class="row">${Object.entries(CLASSES).map(([id, c]) => `<button type="button" class="class ${ui.hire === id ? 'on' : ''}" data-act="preview" data-cls="${id}">${classIcon(id, c.color)} ${c.name}</button>`).join('')}</div>
+      ${ui.hire ? hirePreview(camp, ui.hire) : ''}`
     : `<p class="dim">The tavern is full (${camp.heroes.length} heroes). Upgrade it for more room.</p>`;
   return camp.heroes.map((h) => heroCard(camp, h, ui, false)).join('') + recruit;
 }
@@ -47,22 +97,35 @@ function townTab(camp) {
   }).join('') + `<p class="dim">Each day the town earns ${cost(Object.fromEntries(Object.entries(camp.income()).filter(([, n]) => n)))}.</p>`;
 }
 
+const READY = {
+  ready: ['ready', 'Party ready'], low: ['low', 'Party under-levelled'], few: ['low', 'Bring more heroes'], hurt: ['low', 'Party is hurt: rest first'], none: ['low', 'No heroes picked'], locked: ['', 'Locked'],
+};
+
 function questTab(camp, ui) {
   const chips = camp.heroes.map((h) => heroCard(camp, h, ui, true)).join('');
-  const sites = Object.entries(DUNGEONS).map(([id, d]) => {
+  // the place tapped on the map comes first
+  const sites = Object.entries(DUNGEONS).sort(([a], [b]) => (b === ui.site) - (a === ui.site)).map(([id, d]) => {
     const open = camp.unlocked(id);
     const foes = [...new Set(d.rooms.flat())].map((k) => MONSTERS[k].name).join(', ');
+    const [tone, text] = READY[camp.readiness(id, ui.party)];
+    const loot = Object.entries(d.loot).map(([r, n]) => amount(r, camp.cleared[id] ? Math.floor(n / 2) : n)).join(' ');
     return `<div class="card-item ${open ? '' : 'locked'} ${ui.site === id ? 'on' : ''}"><div class="info"><b>${d.name}</b> ${camp.cleared[id] ? '<span class="lvl">cleared</span>' : ''}<br>
-      <small>${open ? `${d.rooms.length} rooms · ${foes}` : `Clear the ${DUNGEONS[d.needs].name} first`}</small></div>
+      <span class="tag">Lv ${d.level}+ recommended</span> <span class="tag ${tone}">${text}</span><br>
+      <small>${open ? `${d.rooms.length} rooms · ${foes} · bonus ${loot}` : `🔒 Clear the ${DUNGEONS[d.needs].name} to unlock`}</small></div>
       <button data-act="enter" data-dungeon="${id}" class="primary" ${open && ui.party.size ? '' : 'disabled'}>Enter</button></div>`;
   }).join('');
-  return `<p class="dim">Pick up to 4 heroes (${ui.party.size} chosen), then choose where to go.</p>${chips}${sites}`;
+  return `${sites}<p class="dim">Your party: pick up to 4 heroes (${ui.party.size} chosen).</p>${chips}`;
 }
 
 export function basePanel(camp, ui) {
   const tabs = [['party', 'Heroes'], ['town', 'Town'], ['quests', 'Quests']];
   const body = ui.tab === 'town' ? townTab(camp) : ui.tab === 'quests' ? questTab(camp, ui) : partyTab(camp, ui);
-  return `<div class="tabs">${tabs.map(([id, name]) => `<button data-act="tab" data-tab="${id}" class="${ui.tab === id ? 'on' : ''}">${name}</button>`).join('')}
+  // how many places are open and not yet cleared, and whether the party is up to any of them
+  const waiting = Object.keys(DUNGEONS).filter((id) => camp.unlocked(id) && !camp.cleared[id]);
+  const ready = waiting.some((id) => camp.readiness(id, ui.party) === 'ready');
+  const badge = waiting.length
+    ? ` <span class="count ${ready ? '' : 'low'}" title="${ready ? 'A quest is waiting' : 'A quest is waiting, but your party is not up to it yet'}">${ready ? waiting.length : '!'}</span>` : '';
+  return `<div class="tabs">${tabs.map(([id, name]) => `<button data-act="tab" data-tab="${id}" class="${ui.tab === id ? 'on' : ''}">${name}${id === 'quests' ? badge : ''}</button>`).join('')}
     <button class="rest" data-act="rest">Rest a day</button></div>${body}`;
 }
 
@@ -77,14 +140,15 @@ export function battlePanel(camp, ui) {
   const who = `<b>${esc(u.name)}</b> <small>${esc(u.team === 'hero' ? CLASSES[u.kind].name : MONSTERS[u.kind].name)} · HP ${u.hp}/${u.maxHp} · Armour ${u.ac}${mine ? ` · Moves ${u.movesLeft} · ${u.acted ? 'Action used' : 'Action ready'}` : ''}</small>`;
   const buttons = mine
     ? `<div class="row">
-        <button data-act="special" class="${ui.mode === 'special' ? 'on' : ''}" ${u.acted || u.uses <= 0 ? 'disabled' : ''} title="${esc(sp.info)}">${sp.name} (${u.uses})</button>
+        <button data-act="special" class="${ui.mode === 'special' ? 'on' : ''}" ${u.acted || u.uses <= 0 ? 'disabled' : ''} title="${esc(specialText(sp, u.atk, u.dmgBonus))}">${sp.name} (${u.uses})</button>
         <button data-act="dash" ${u.acted ? 'disabled' : ''}>Dash</button>
         <button data-act="end" class="primary">End turn</button>
         <button data-act="auto" class="${ui.auto ? 'on' : ''}">Auto</button>
         <button data-act="retreat" class="warn">Retreat</button></div>`
     : `<div class="row"><button data-act="auto" class="${ui.auto ? 'on' : ''}">Auto</button><button data-act="retreat" class="warn">Retreat</button></div>`;
+  const about = mine && sp ? `<small class="about"><b>${esc(sp.name)}:</b> ${esc(specialText(sp, u.atk, u.dmgBonus))}</small>` : '';
   const log = b.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join('');
-  return `<div>${who}</div><div class="hint">${hint}</div>${buttons}<div class="log">${log}</div>`;
+  return `<div>${who}</div><div class="hint">${hint}</div>${buttons}${about}<div class="log">${log}</div>`;
 }
 
 export function orderStrip(camp) {
@@ -93,7 +157,7 @@ export function orderStrip(camp) {
   return b.order.map((id, i) => {
     const u = b.unit(id);
     const bg = u.team === 'hero' ? CLASSES[u.kind].color : '#a33b3b';
-    return `<i class="${i === b.turn && !b.over ? 'cur' : ''} ${u.down ? 'off' : ''} ${u.team === 'monster' ? 'foe' : ''}" style="background:${bg}" title="${esc(u.name)}">${u.letter}</i>`;
+    return `<i class="${i === b.turn && !b.over ? 'cur' : ''} ${u.down ? 'off' : ''} ${u.team === 'monster' ? 'foe' : ''}" style="background:${bg}" title="${esc(u.name)}">${u.team === 'hero' ? classIcon(u.kind) : u.letter}</i>`;
   }).join('');
 }
 

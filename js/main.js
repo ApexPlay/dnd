@@ -11,7 +11,7 @@ const PACE = 520; // milliseconds between the computer's turns
 const $ = (id) => document.getElementById(id);
 
 let camp = null;
-const ui = { tab: 'party', party: new Set(), site: null, mode: 'move', auto: false, marks: [], last: 0, sig: '' };
+const ui = { tab: 'party', party: new Set(), site: null, hover: null, open: null, hire: null, mode: 'move', auto: false, marks: [], last: 0, sig: '' };
 
 function load() {
   try {
@@ -25,12 +25,14 @@ function save() {
 function begin(c) {
   camp = c;
   ui.party = new Set(camp.heroes.slice(0, PARTY_SIZE).map((h) => h.id));
-  ui.tab = 'party'; ui.site = null; ui.mode = 'move'; ui.auto = false; ui.sig = '';
+  ui.tab = 'party'; ui.site = null; ui.hover = null; ui.open = null; ui.hire = null; ui.mode = 'move'; ui.auto = false; ui.sig = '';
   stage.clear();
 }
 
 const stage = new Stage($('cv'));
-addEventListener('resize', () => stage.resize());
+// the canvas also changes size when the panel around it grows, not only when the window does
+if (globalThis.ResizeObserver) new ResizeObserver(() => stage.resize()).observe($('cv'));
+else addEventListener('resize', () => stage.resize());
 
 let toastTimer = 0;
 function toast(text) {
@@ -38,7 +40,7 @@ function toast(text) {
   el.textContent = text;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+  toastTimer = setTimeout(() => { el.hidden = true; }, Math.max(2200, text.length * 55));
 }
 
 /** Gives a command to the game, saving and showing what came of it. */
@@ -102,6 +104,16 @@ $('cv').addEventListener('pointerup', (e) => {
   else if (!alive) act({ type: 'move', x: t.x, y: t.y });
 });
 
+// --- the mouse over the island --------------------------------------------------------
+function hover(e) {
+  const r = $('cv').getBoundingClientRect();
+  const over = camp && camp.phase === 'base' && e && e.pointerType === 'mouse';
+  ui.hover = over ? stage.siteAt(e.clientX - r.left, e.clientY - r.top) : null;
+  $('cv').style.cursor = ui.hover ? 'pointer' : '';
+}
+$('cv').addEventListener('pointermove', hover);
+$('cv').addEventListener('pointerleave', () => hover(null));
+
 // --- taps on buttons ------------------------------------------------------------------
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
@@ -109,7 +121,10 @@ document.addEventListener('click', (e) => {
   const d = el.dataset;
   const b = camp && camp.battle;
   switch (d.act) {
-    case 'tab': ui.tab = d.tab; ui.site = null; break;
+    case 'tab': ui.tab = d.tab; ui.site = null; ui.hire = null; break;
+    case 'info': toast(d.info); break;
+    case 'details': ui.open = ui.open === Number(d.id) ? null : Number(d.id); break;
+    case 'preview': ui.hire = d.cls || null; break;
     case 'pick': {
       const id = Number(d.id);
       if (ui.party.has(id)) ui.party.delete(id);
@@ -118,7 +133,7 @@ document.addEventListener('click', (e) => {
       break;
     }
     case 'build': act({ type: 'build', id: d.id }); break;
-    case 'recruit': act({ type: 'recruit', cls: d.cls }); ui.party = new Set([...ui.party]); break;
+    case 'recruit': if (act({ type: 'recruit', cls: d.cls }).ok) ui.hire = null; break;
     case 'rest': act({ type: 'rest' }); break;
     case 'enter': act({ type: 'enter', dungeon: d.dungeon, party: [...ui.party] }); break;
     case 'special': {
@@ -156,6 +171,9 @@ function render() {
   ui.sig = sig;
   $('top').innerHTML = topBar(camp);
   $('panel').innerHTML = camp.phase === 'battle' ? battlePanel(camp, ui) : basePanel(camp, ui);
+  // a hire preview opens below the fold on small screens, so bring it into view once
+  if (ui.hire && ui.hire !== ui.shownHire) $('panel').querySelector('.hire')?.scrollIntoView({ block: 'nearest' });
+  ui.shownHire = ui.hire;
   $('order').innerHTML = camp.phase === 'battle' ? orderStrip(camp) : '';
   const html = dialog(camp);
   $('dialog').hidden = !html;
@@ -173,7 +191,7 @@ function frame(now) {
     ui.marks = marks();
     stage.drawBattle(camp.battle, ui, now);
   } else {
-    stage.drawBase(camp, ui);
+    stage.drawBase(camp, ui, now);
   }
   render();
 }
