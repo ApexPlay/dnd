@@ -17,6 +17,17 @@ d20 rolls, and spend the loot on a town that makes your heroes stronger.
 - **Dungeons:** the Goblin Warren, then the Crypt of Bones, then the Dragon's Lair. Clear all three to win.
 - Your progress saves itself on this device.
 
+## Playing together
+
+On the start screen choose how many friends and how many computer players join you (up to 5 players in all).
+Everyone plays on the same side: you lead (the town, resting, and which dungeon), and each player controls
+their own heroes in fights. Friends type the 8 character code, or open your invite link. The game starts only
+when every friend has joined. If someone drops out, the computer plays their heroes until they rejoin with the
+same code. Keep the leader's page open: it holds the game, and can be resumed from the start screen.
+
+The devices talk through a free public relay (the MQTT brokers of EMQX or HiveMQ), encrypted with a key made
+from the code. It promises nothing, so a game depends on one of them being up.
+
 ## Running it
 
     npm start      # serves the game at http://localhost:8000
@@ -28,6 +39,7 @@ d20 rolls, and spend the loot on a town that makes your heroes stronger.
 - `js/sim/`: the rules, with no browser in it, so the game replays the same way from a seed.
   `dice.js`, `stats.js`, `grid.js`, `battle.js` (one fight), `ai.js` (computer turns), `campaign.js` (town, days,
   dungeons, saves), `rng.js`.
+- `js/net/`: shared play. `room.js` (the leader and friends), `mqtt.js` (the relay).
 - `js/view/draw.js`: the island and the battle floor, drawn in code.
 - `js/ui/panel.js`: the buttons and text around the picture. `js/main.js` ties it together.
 - `tests/`: `data`, `rules` and `sim` tests, and `bot.js`, a player that plays a whole campaign.
@@ -38,6 +50,5 @@ GitHub Pages serves this repo straight from `main`. Push and it goes live in a m
 
 ## Ideas for next steps
 
-- Shared play for up to 5 players over the same relay Settlement Explorer uses, co-op or head to head,
-  with computer players in any empty seat.
+- Head to head play.
 - More classes, spells and items; random events on the map; harder dungeons after the first win.

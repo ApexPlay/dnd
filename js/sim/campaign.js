@@ -12,7 +12,9 @@ const RESOURCES = ['gold', 'timber', 'iron'];
 const BATTLE_COMMANDS = ['move', 'attack', 'special', 'dash', 'end', 'auto', 'retreat'];
 
 export class Campaign {
-  constructor(seed) {
+  /** `players` is how many share the game; with five, a fifth hero starts with them. */
+  constructor(seed, players = 1) {
+    this.players = players;
     this.seed = seed >>> 0;
     this.rng = new Rng(this.seed);
     this.day = 1;
@@ -21,7 +23,7 @@ export class Campaign {
     this.cleared = {};
     this.heroes = [];
     this.nextHeroId = 1;
-    for (const cls of START_PARTY) this.addHero(cls);
+    for (const cls of players > PARTY_SIZE ? [...START_PARTY, 'ranger'] : START_PARTY) this.addHero(cls);
     this.phase = 'base'; // 'base', 'battle', 'cleared' (a room is done), 'summary' (the dungeon is over)
     this.run = null;
     this.battle = null;
@@ -47,7 +49,8 @@ export class Campaign {
 
   hero(id) { return this.heroes.find((h) => h.id === id); }
   stats(hero) { return heroStats(hero, this.buildings); }
-  get rosterLimit() { return 4 + this.buildings.tavern; }
+  get partySize() { return Math.max(PARTY_SIZE, this.players); }
+  get rosterLimit() { return this.partySize + this.buildings.tavern; }
 
   canAfford(cost) { return Object.entries(cost).every(([r, n]) => this.res[r] >= n); }
   /** What the next level of a building costs: the base cost times the level. */
@@ -145,7 +148,7 @@ export class Campaign {
     if (!d) return { error: 'Unknown place.' };
     if (!this.unlocked(id)) return { error: 'That place is not open to you yet.' };
     const ids = [...new Set(party)];
-    if (ids.length < 1 || ids.length > PARTY_SIZE || ids.some((i) => !this.hero(i))) return { error: `Pick 1 to ${PARTY_SIZE} heroes.` };
+    if (ids.length < 1 || ids.length > this.partySize || ids.some((i) => !this.hero(i))) return { error: `Pick 1 to ${this.partySize} heroes.` };
     this.run = { dungeon: id, room: 0, party: ids, loot: { gold: 0, timber: 0, iron: 0 }, xp: 0, result: null, levelUps: [] };
     this.startRoom();
     return { ok: true };
@@ -246,12 +249,12 @@ export class Campaign {
 export const SAVE_VERSION = 1;
 
 /** A save is the seed and every command so far. */
-export function toSave(c) { return { v: SAVE_VERSION, seed: c.seed, commands: c.commands }; }
+export function toSave(c) { return { v: SAVE_VERSION, seed: c.seed, players: c.players, commands: c.commands }; }
 
 /** The game again, by playing the commands back. Null if the save is not one this version can read. */
 export function fromSave(save) {
   if (!save || save.v !== SAVE_VERSION || !Array.isArray(save.commands)) return null;
-  const c = new Campaign(save.seed);
+  const c = new Campaign(save.seed, save.players || 1);
   for (const cmd of save.commands) if (!c.command(cmd).ok) return null;
   return c;
 }

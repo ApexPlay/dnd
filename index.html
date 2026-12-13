@@ -28,12 +28,41 @@
   <div id="menu"><div class="card">
     <h1>Dungeon Hearth</h1>
     <p id="buildid"></p>
-    <p>Build a town. Lead a party. Clear the dungeons.</p>
-    <div class="col">
-      <button id="resume" type="button">Continue your campaign</button>
-      <button id="new" type="button">New campaign</button>
+    <div id="home">
+      <p>Build a town. Lead a party. Clear the dungeons.</p>
+      <div class="col">
+        <button id="resume" type="button">Continue your campaign</button>
+        <button id="resumeShared" type="button" hidden>Resume your shared game</button>
+        <button id="leave" type="button" class="warn" hidden>Leave the shared game</button>
+      </div>
+      <div id="setup">
+        <label class="field">Your name <input id="name" type="text" maxlength="16" autocomplete="off" placeholder="for shared games"></label>
+        <fieldset>
+          <legend>New game</legend>
+          <label class="field">Friends joining <select id="humans"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <label class="field">Computer players <select id="computers"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <p class="small">Everyone plays together against the dungeons, up to 5 players counting you.</p>
+          <button id="new" type="button" class="primary">New campaign</button>
+        </fieldset>
+        <fieldset>
+          <legend>Join a friend's game</legend>
+          <label class="field">Game code <input id="code" type="text" maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="8 characters"></label>
+          <button id="join" type="button">Join</button>
+        </fieldset>
+      </div>
+      <p class="small" id="menunote"></p>
     </div>
-    <p class="small" id="menunote"></p>
+    <div id="lobby" hidden>
+      <p>Game code</p>
+      <p id="code-show"></p>
+      <button id="copy" type="button">Copy invite link</button>
+      <ul id="seats"></ul>
+      <p class="small" id="lobbynote"></p>
+      <div class="col">
+        <button id="start" type="button" class="primary">Start the game</button>
+        <button id="cancel" type="button">Cancel</button>
+      </div>
+    </div>
   </div></div>
   <noscript><p class="noscript">This game needs JavaScript turned on.</p></noscript>
   <script type="module" src="js/main.js"></script>

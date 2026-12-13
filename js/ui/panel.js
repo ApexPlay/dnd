@@ -58,7 +58,7 @@ const heroCard = (camp, h, ui, pick) => {
   const open = ui.open === h.id;
   return `<div class="card-item hero ${pick && on ? 'on' : ''}" ${pick ? `data-act="pick" data-id="${h.id}"` : ''}>
     <div class="badge" style="background:${cls.color}" title="${cls.name}">${classIcon(h.cls)}</div>
-    <div class="info"><b>${esc(h.name)}</b> <small>${cls.name}, level ${h.level} · ${xp}</small>
+    <div class="info"><b>${esc(h.name)}</b> ${ui.view && ui.view.owner(h.id) ? `<span class="tag ready">${esc(ui.view.owner(h.id))}</span>` : ''} <small>${cls.name}, level ${h.level} · ${xp}</small>
       <div class="bar"><i style="width:${Math.round(100 * h.hp / s.maxHp)}%"></i></div>
       <div class="stats"><small>HP ${h.hp}/${s.maxHp} · Armour ${s.ac}</small>
         <small>Attack: ${s.atk.name} +${s.atk.bonus} (${s.atk.dice}${s.dmgBonus ? `+${s.dmgBonus}` : ''})</small>
@@ -116,7 +116,7 @@ function questTab(camp, ui) {
       <small>${open ? `${d.rooms.length} rooms · ${foes} · bonus ${loot}` : `🔒 Clear the ${DUNGEONS[d.needs].name} to unlock`}</small></div>
       <button data-act="enter" data-dungeon="${id}" class="primary" ${open && ui.party.size ? '' : 'disabled'}>Enter</button></div>`;
   }).join('');
-  return `${sites}<p class="dim">Your party: pick up to 4 heroes (${ui.party.size} chosen).</p>${chips}`;
+  return `${sites}<p class="dim">${ui.view && !ui.view.leader ? 'The leader picks who goes and where.' : `Your party: pick up to ${camp.partySize} heroes (${ui.party.size} chosen).`}</p>${chips}`;
 }
 
 export function basePanel(camp, ui) {
@@ -134,9 +134,11 @@ export function basePanel(camp, ui) {
 export function battlePanel(camp, ui) {
   const b = camp.battle;
   const u = b.cur;
-  const mine = u.team === 'hero';
+  const v = ui.view;
+  const mine = u.team === 'hero' && (!v || v.turn === v.seat);
+  const player = v && u.team === 'hero' ? v.seats[v.turn] : null;
   const sp = u.special;
-  const hint = !mine ? `${esc(u.name)} is acting…`
+  const hint = !mine ? (player ? `Waiting for ${esc(player.name || 'a friend')}${player.type === 'human' && !player.here ? ' (away: the computer is playing)' : ''}…` : `${esc(u.name)} is acting…`)
     : ui.mode === 'attack' ? `${esc(u.atk.name)}: tap an enemy with a red crosshair.`
     : ui.mode === 'special' ? `${esc(sp.name)}: ${sp.kind === 'area' ? 'tap a square' : sp.kind === 'heal' ? 'tap an ally' : 'tap an enemy'}.`
       : u.acted ? 'Move if you like, then end your turn.' : 'Tap a blue square to move, or a red enemy to attack. A dashed outline means move closer first.';
@@ -152,7 +154,8 @@ export function battlePanel(camp, ui) {
     : `<div class="group turn"><div class="row">${controls}</div></div>`;
   const about = mine && sp ? `<small class="about"><b>${esc(sp.name)}:</b> ${esc(specialText(sp, u.atk, u.dmgBonus))}</small>` : '';
   const log = b.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join('');
-  return `<div>${who}</div><div class="hint">${hint}</div>${buttons}${about}<div class="log">${log}</div>`;
+  const turn = v && mine ? '<b>Your turn.</b> ' : '';
+  return `<div>${who}</div><div class="hint">${turn}${hint}</div>${buttons}${about}<div class="log">${log}</div>`;
 }
 
 export function orderStrip(camp) {

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "A turn-based party adventure with a town to build, played in the browser.",
   "scripts": {
-    "test": "node tests/data.test.js && node tests/rules.test.js && node tests/sim.test.js",
+    "test": "node tests/data.test.js && node tests/rules.test.js && node tests/sim.test.js && node tests/net.test.js",
     "start": "node tools/serve.js"
   }
 }

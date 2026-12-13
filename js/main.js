@@ -1,30 +1,41 @@
 // Ties the game to the screen: draws it, listens for taps, plays the computer's turns at a watchable
-// pace, and saves after every move.
+// pace, saves after every move, and runs the menu and waiting room for shared games.
 import { Campaign, toSave, fromSave, SAVE_VERSION } from './sim/campaign.js';
+import { makeSeats, mayCommand, turnSeat, seatOf, MAX_SEATS } from './sim/seats.js';
+import { lead, join, readCode, newCode } from './net/room.js';
 import { Stage } from './view/draw.js';
 import { topBar, basePanel, battlePanel, orderStrip, dialog } from './ui/panel.js';
-import { CLASSES, PARTY_SIZE } from './data.js';
 import { dist } from './sim/grid.js';
 
 const KEY = 'dnd-save';
+const SHARED = 'dnd-shared'; // a shared game this device leads
+const JOINED = 'dnd-joined'; // the last game this device joined
 const PACE = 520; // milliseconds between the computer's turns
+const LEADER_ONLY = ['rest', 'build', 'recruit', 'preview', 'enter', 'pick', 'continue', 'leave', 'done', 'retreat'];
 const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let camp = null;
-const ui = { tab: 'party', party: new Set(), site: null, hover: null, open: null, hire: null, spot: null, mode: 'move', auto: false, marks: [], last: 0, sig: '' };
+let session = null; // a game with more than one seat: { role, seats, seat, room, started, code }
+let solo = false; // is there a campaign of one's own to carry on
+const ui = { tab: 'party', party: new Set(), site: null, hover: null, open: null, hire: null, spot: null, mode: 'move', auto: false, marks: [], last: 0, sig: '', view: null };
+
+const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* no storage: the game still plays */ } };
+const fresh = (players) => new Campaign((Math.random() * 2 ** 32) >>> 0, players);
 
 function load() {
-  try {
-    const data = JSON.parse(localStorage.getItem(KEY));
-    return data ? { camp: fromSave(data), found: true } : { camp: null, found: false };
-  } catch (e) { return { camp: null, found: false }; }
+  const data = read(KEY);
+  const c = data && fromSave(data);
+  return { camp: c || null, found: !!data };
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(toSave(camp))); } catch (e) { /* no storage: the game still plays */ }
+  if (!session) write(KEY, toSave(camp));
+  else if (session.role === 'leader' && session.started) write(SHARED, { save: toSave(camp), seats: session.seats, code: session.code });
 }
 function begin(c) {
   camp = c;
-  ui.party = new Set(camp.heroes.slice(0, PARTY_SIZE).map((h) => h.id));
+  ui.party = new Set(camp.heroes.slice(0, camp.partySize).map((h) => h.id));
   ui.tab = 'party'; ui.site = null; ui.hover = null; ui.open = null; ui.hire = null; ui.mode = 'move'; ui.auto = false; ui.sig = '';
   stage.clear();
 }
@@ -43,15 +54,32 @@ function toast(text) {
   toastTimer = setTimeout(() => { el.hidden = true; }, Math.max(2200, text.length * 55));
 }
 
-/** Gives a command to the game, saving and showing what came of it. */
-function act(cmd) {
+/** May this device act for the hero whose turn it is? */
+const myTurn = () => !session || turnSeat(camp, session.seats) === session.seat;
+
+/** Carries out a command here and tidies up after it. */
+function apply(cmd) {
   const wasBattle = camp.phase === 'battle';
   const r = camp.command(cmd);
-  if (r.error) { toast(r.error); return r; }
-  save();
+  if (r.error) return r;
   if (camp.phase !== 'battle') { ui.auto = false; ui.mode = 'move'; if (wasBattle) stage.clear(); }
   ui.last = performance.now();
   ui.sig = '';
+  return r;
+}
+
+/** Gives a command to the game, saving and showing what came of it. A friend asks the leader. */
+function act(cmd, quiet = false) {
+  if (session && session.role === 'friend') {
+    ui.last = performance.now();
+    session.room.send(cmd);
+    return { ok: true };
+  }
+  const n = camp.commands.length;
+  const r = apply(cmd);
+  if (r.error) { if (!quiet) toast(r.error); return r; }
+  save();
+  if (session && session.room) session.room.pass(n, cmd);
   return r;
 }
 
@@ -59,7 +87,7 @@ function act(cmd) {
 function marks() {
   const b = camp.battle;
   const out = [];
-  if (!b || !b.heroTurn || ui.auto) return out;
+  if (!b || !b.heroTurn || ui.auto || !myTurn()) return out;
   const u = b.cur;
   const sp = u.special;
   if (ui.mode === 'special' && sp) {
@@ -77,13 +105,13 @@ function marks() {
     for (const f of b.foesOf(u)) if (!inRange.includes(f) && spots.some((s) => b.attackFor(u, f, s))) out.push({ x: f.x, y: f.y, kind: 'reach' });
   }
   for (const [key, cost] of b.reachable(u)) if (cost > 0) out.push({ x: key % 10, y: Math.floor(key / 10), kind: 'move' });
-  if (!u.acted) for (const f of b.foesOf(u)) { if (b.attackFor(u, f)) out.push({ x: f.x, y: f.y, kind: 'hit' }); }
+  for (const f of inRange) out.push({ x: f.x, y: f.y, kind: 'hit' });
   return out;
 }
 
 // --- taps on the picture --------------------------------------------------------------
 $('cv').addEventListener('pointerup', (e) => {
-  if (!$('menu').hidden || !$('dialog').hidden) return;
+  if (!camp || !$('menu').hidden || !$('dialog').hidden) return;
   const r = $('cv').getBoundingClientRect();
   const px = e.clientX - r.left, py = e.clientY - r.top;
   if (camp.phase === 'base') {
@@ -94,7 +122,7 @@ $('cv').addEventListener('pointerup', (e) => {
     return;
   }
   const b = camp.battle;
-  if (camp.phase !== 'battle' || !b.heroTurn || ui.auto) return;
+  if (camp.phase !== 'battle' || !b.heroTurn || ui.auto || !myTurn()) return;
   const t = stage.tileAt(px, py);
   if (!t) return;
   const u = b.cur;
@@ -150,8 +178,8 @@ document.addEventListener('click', (e) => {
     case 'pick': {
       const id = Number(d.id);
       if (ui.party.has(id)) ui.party.delete(id);
-      else if (ui.party.size < PARTY_SIZE) ui.party.add(id);
-      else toast(`A party is at most ${PARTY_SIZE} heroes.`);
+      else if (ui.party.size < camp.partySize) ui.party.add(id);
+      else toast(`A party is at most ${camp.partySize} heroes.`);
       break;
     }
     case 'build': act({ type: 'build', id: d.id }); break;
@@ -173,11 +201,9 @@ document.addEventListener('click', (e) => {
     }
     case 'spot': { // a tap on the turn order: show who that is for a moment
       const id = Number(d.id);
-      const u = b.unit(id);
       ui.spot = id;
       toast(el.title);
       setTimeout(() => { if (ui.spot === id && !el.matches(':hover')) ui.spot = null; }, 1800);
-      if (!u) ui.spot = null;
       break;
     }
     case 'dash': ui.mode = 'move'; act({ type: 'dash' }); break;
@@ -187,24 +213,231 @@ document.addEventListener('click', (e) => {
     case 'continue': act({ type: 'continue' }); break;
     case 'leave': act({ type: 'leave' }); break;
     case 'done': act({ type: 'done' }); break;
-    case 'menu': $('menu').hidden = false; $('resume').hidden = false; break;
+    case 'menu': showMenu(); break;
     default: return;
   }
   ui.sig = '';
 });
 
-$('resume').addEventListener('click', () => { $('menu').hidden = true; });
-$('new').addEventListener('click', () => {
-  if (camp && camp.commands.length && !confirm('Start a new campaign? Your current one will be lost.')) return;
-  begin(new Campaign((Math.random() * 2 ** 32) >>> 0));
+// --- the menu and the waiting room ----------------------------------------------------
+function screen(name) {
+  for (const id of ['home', 'lobby']) $(id).hidden = id !== name;
+  $('menu').hidden = !name;
+}
+
+const note = (text) => { $('menunote').textContent = text; };
+
+function showMenu() {
+  const playing = session ? session.started : solo;
+  $('resume').hidden = !playing;
+  $('resume').textContent = session ? 'Back to the game' : 'Continue your campaign';
+  $('leave').hidden = !session;
+  $('setup').hidden = !!session;
+  $('resumeShared').hidden = !!session || !read(SHARED);
+  const last = read(JOINED);
+  if (last && !$('code').value) $('code').value = last.code;
+  if (last && !$('name').value) $('name').value = last.name;
+  note('');
+  screen('home');
+}
+
+function showLobby() {
+  const s = session;
+  const leader = s.role === 'leader';
+  $('code-show').textContent = s.code.replace(/(.{4})/, '$1 ');
+  $('seats').innerHTML = s.seats.map((seat, i) => {
+    const waiting = seat.type === 'human' && !seat.here;
+    const who = waiting ? 'Waiting for a friend…' : esc(seat.name || 'Leader');
+    const tag = i === s.seat ? 'You' : { computer: 'Computer', leader: 'Leader' }[seat.type] || (seat.here ? 'Joined' : '');
+    return `<li class="${waiting ? 'dim' : ''}">${who} ${tag ? `<span class="tag">${tag}</span>` : ''}</li>`;
+  }).join('');
+  const missing = s.seats.filter((seat) => seat.type === 'human' && !seat.here).length;
+  $('start').hidden = !leader;
+  $('start').disabled = missing > 0;
+  $('copy').hidden = !leader;
+  $('lobbynote').textContent = missing
+    ? `The game starts once ${missing === 1 ? 'one more friend has' : `${missing} more friends have`} joined.`
+    : leader ? 'Everyone is here. Start when you are ready.' : 'Everyone is here. Waiting for the leader to start.';
+  screen('lobby');
+}
+
+function endSession(why) {
+  if (session && session.room) session.room.close();
+  session = null;
+  const own = load();
+  solo = !!own.camp;
+  begin(own.camp || fresh());
+  $('join').disabled = false;
+  showMenu();
+  if (why) note(why);
+}
+
+/** The leader takes a table of `seats`, and opens a room if any friends are coming. */
+async function openRoom(seats, code, started) {
+  const s = { role: 'leader', seats, seat: 0, room: null, started, code: code || '' };
+  session = s;
+  if (!seats.some((seat) => seat.type === 'human')) return s;
+  note('Opening a room…');
+  $('new').disabled = true;
+  try {
+    s.room = await lead({
+      version: SAVE_VERSION,
+      seats,
+      code: code || undefined,
+      state: () => ({ started: s.started, save: s.started ? toSave(camp) : null }),
+      onSeats: () => { if (session !== s) return; ui.sig = ''; if (s.started) save(); else showLobby(); },
+      onCommand: (seat, cmd) => {
+        if (session === s && s.started && mayCommand(camp, s.seats, seat, cmd)) act(cmd, true);
+      },
+      onFail: () => { if (session === s) toast('Lost the connection to the relay. Leave, then resume the shared game.'); },
+    });
+  } catch (e) {
+    if (session === s) endSession('Could not open a room. Check your internet connection.');
+    return null;
+  } finally {
+    $('new').disabled = false;
+  }
+  if (session !== s) { s.room.close(); return null; }
+  s.code = s.room.code;
+  note('');
+  return s;
+}
+
+async function newGame() {
+  const humans = Number($('humans').value);
+  const computers = Number($('computers').value);
+  if (1 + humans + computers > MAX_SEATS) { note(`At most ${MAX_SEATS} players, counting you.`); return; }
+  if (!humans && !computers) {
+    if (solo && !confirm('Start a new campaign? Your current one will be lost.')) return;
+    solo = true;
+    begin(fresh());
+    save();
+    screen(null);
+    return;
+  }
+  if (read(SHARED) && !confirm('Start a new shared game? The one you were leading will be lost.')) return;
+  const s = await openRoom(makeSeats(humans, computers, $('name').value.trim()), '', false);
+  if (!s) return;
+  if (humans) showLobby();
+  else startShared();
+}
+
+function startShared() {
+  const s = session;
+  // not until every friend has joined
+  if (!s || s.seats.some((seat) => seat.type === 'human' && !seat.here)) return;
+  s.started = true;
+  begin(fresh(s.seats.length));
   save();
-  $('menu').hidden = true;
+  if (s.room) s.room.refresh();
+  screen(null);
+}
+
+async function resumeShared() {
+  const kept = read(SHARED);
+  const c = kept && fromSave(kept.save);
+  if (!c) { note('That shared game can no longer be opened.'); return; }
+  for (const seat of kept.seats) if (seat.type === 'human') seat.here = false;
+  begin(c);
+  const s = await openRoom(kept.seats, kept.code, true);
+  if (!s) return;
+  screen(null);
+  if (s.room) toast(`Friends can rejoin with code ${s.code}. The computer plays for them until they do.`);
+}
+
+async function joinGame() {
+  const code = readCode($('code').value);
+  if (!code) { note('That is not a game code: it has 8 letters and numbers.'); return; }
+  const name = $('name').value.trim();
+  const last = read(JOINED);
+  const player = last && last.code === code ? last.player : newCode();
+  write(JOINED, { code, name, player });
+  const s = { role: 'friend', seats: [], seat: -1, room: null, started: false, code };
+  session = s;
+  note('Looking for the game…');
+  $('join').disabled = true;
+  const take = (state) => {
+    if (session !== s) return;
+    s.seats = state.seats;
+    ui.sig = '';
+    if (!state.started) { showLobby(); return; }
+    if (s.started && camp.commands.length === state.save.commands.length) return;
+    const c = fromSave(state.save);
+    if (!c) { endSession('That game could not be opened. Reload to get the latest version.'); return; }
+    const first = !s.started;
+    s.started = true;
+    begin(c);
+    if (first) { screen(null); toast(`You are player ${s.seat + 1} of ${s.seats.length}.`); }
+  };
+  const why = {
+    none: 'No game answered to that code. Check it, and that the leader is still waiting.',
+    full: 'That game is full.',
+    version: 'You and the leader have different versions. Reload the page on both devices.',
+    network: 'The connection was lost. Join again with the same code to carry on.',
+    ended: 'The leader closed the game.',
+  };
+  try {
+    s.room = await join({
+      version: SAVE_VERSION,
+      code,
+      name,
+      player,
+      onState: (state) => { s.seat = state.seat; note(''); take(state); },
+      onSeats: take,
+      onCommand: (n, cmd) => {
+        if (session !== s || !s.started) return true;
+        const have = camp.commands.length;
+        if (n < have) return true;
+        if (!cmd) return n === have;
+        return n === have && !!apply(cmd).ok;
+      },
+      onClose: (reason) => { if (session === s) endSession(why[reason] || why.network); },
+    });
+    if (session !== s) s.room.close();
+  } catch (e) {
+    if (session === s) endSession(why.network);
+  }
+  $('join').disabled = false;
+}
+
+$('resume').addEventListener('click', () => screen(null));
+$('new').addEventListener('click', newGame);
+$('join').addEventListener('click', joinGame);
+$('resumeShared').addEventListener('click', resumeShared);
+$('start').addEventListener('click', startShared);
+$('leave').addEventListener('click', () => endSession(''));
+$('cancel').addEventListener('click', () => endSession(''));
+$('copy').addEventListener('click', async () => {
+  const link = `${location.origin}${location.pathname}#join=${session.code}`;
+  try { await navigator.clipboard.writeText(link); $('lobbynote').textContent = 'Invite link copied.'; }
+  catch (e) { $('lobbynote').textContent = link; }
 });
 
 // --- the loop -------------------------------------------------------------------------
+/** Who is at the table, for the text around the picture. Null in a game of one's own. */
+function view() {
+  if (!session) return null;
+  const { seats, seat } = session;
+  return {
+    seat,
+    seats,
+    turn: turnSeat(camp, seats),
+    leader: seat === 0,
+    owner: (id) => {
+      // before a trip, only the leader knows who is going
+      if (!camp.run && (seat !== 0 || !ui.party.has(id))) return '';
+      const at = camp.run ? seatOf(camp, id, seats) : [...ui.party].indexOf(id) % seats.length;
+      if (at === seat) return 'You';
+      return seats[at].name || `Player ${at + 1}`;
+    },
+  };
+}
+
 function render() {
   const b = camp.battle;
-  const sig = [camp.commands.length, camp.phase, ui.tab, ui.mode, ui.auto, ui.party.size, ui.site, b ? b.log.length : 0].join('|');
+  ui.view = view();
+  const who = session ? session.seats.map((s) => `${s.name}:${s.here}`).join() : '';
+  const sig = [camp.commands.length, camp.phase, ui.tab, ui.mode, ui.auto, ui.party.size, ui.site, b ? b.log.length : 0, who].join('|');
   if (sig === ui.sig) return;
   ui.sig = sig;
   $('top').innerHTML = topBar(camp);
@@ -216,14 +449,28 @@ function render() {
   const html = dialog(camp);
   $('dialog').hidden = !html;
   if (html) $('dialog').firstElementChild.innerHTML = html;
+  if (ui.view && !ui.view.leader) { // the town and the trips are the leader's to run
+    for (const el of document.querySelectorAll('#panel [data-act], #dialog [data-act]')) if (LEADER_ONLY.includes(el.dataset.act)) el.disabled = true;
+  }
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
   if (!camp) return;
-  if (camp.phase === 'battle' && !camp.battle.over && $('menu').hidden) {
-    const b = camp.battle;
-    if ((b.cur.team === 'monster' || ui.auto) && now - ui.last > PACE) act({ type: 'auto' });
+  // a game of one's own waits while the menu is open; a shared one carries on
+  const running = session ? session.started : $('menu').hidden;
+  if (running && camp.phase === 'battle' && !camp.battle.over && now - ui.last > PACE) {
+    const monster = camp.battle.cur.team === 'monster';
+    if (!session) {
+      if (monster || ui.auto) act({ type: 'auto' });
+    } else {
+      const turn = turnSeat(camp, session.seats);
+      const seat = session.seats[turn];
+      const mine = turn === session.seat && ui.auto;
+      // the leader's device plays the monsters, the computer players and anyone who has dropped out
+      const standIn = session.role === 'leader' && (monster || seat.type === 'computer' || (seat.type === 'human' && !seat.here));
+      if (mine || standIn) act({ type: 'auto' }, true);
+    }
   }
   if (camp.phase === 'battle') {
     ui.marks = marks();
@@ -235,10 +482,12 @@ function frame(now) {
 }
 
 const loaded = load();
-begin(loaded.camp || new Campaign((Math.random() * 2 ** 32) >>> 0));
+solo = !!loaded.camp;
+begin(loaded.camp || fresh());
 $('buildid').textContent = `Version ${SAVE_VERSION}`;
-$('resume').hidden = !loaded.camp;
-if (loaded.found && !loaded.camp) $('menunote').textContent = 'Your saved campaign is from an older version and can no longer be opened.';
-if (!loaded.camp) save();
-window.dnd = { get camp() { return camp; }, ui, stage, act };
+showMenu();
+if (loaded.found && !loaded.camp) note('Your saved campaign is from an older version and can no longer be opened.');
+const invited = readCode(location.hash.startsWith('#join=') ? location.hash : '');
+if (invited) { $('code').value = invited; note('Type your name, then press Join.'); }
+window.dnd = { get camp() { return camp; }, get session() { return session; }, ui, stage, act };
 requestAnimationFrame(frame);
