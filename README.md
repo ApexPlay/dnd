@@ -15,12 +15,15 @@ d20 rolls, and spend the loot on a town that makes your heroes stronger.
 - **Town:** each day it earns gold, timber and iron. Build a forge (damage and armour), temple (full healing on
   rest), library (more special moves and experience), sawmill, mine, and a bigger tavern (more heroes).
 - **Dungeons:** the Goblin Warren, then the Crypt of Bones, then the Dragon's Lair. Clear all three to win.
+- **Dungeon Master:** the computer runs the monsters, unless you choose a person on the start screen.
 - Your progress saves itself on this device.
 
 ## Playing together
 
-On the start screen choose how many friends and how many computer players join you (up to 5 players in all).
-Everyone plays on the same side: you lead (the town, resting, and which dungeon), and each player controls
+On the start screen choose how many friends and how many computer players join you (up to 5 players in all),
+and who is the Dungeon Master, who plays the monsters: the computer, you, or the first friend to join. If that
+friend drops out, the computer plays the monsters until they are back. With no friends and yourself as Dungeon
+Master, you play both sides on one device. You lead (the town, resting, and which dungeon), and each player controls
 their own heroes in fights. Friends type the 8 character code, or open your invite link. The game starts only
 when every friend has joined. If someone drops out, the computer plays their heroes until they rejoin with the
 same code. Keep the leader's page open: it holds the game, and can be resumed from the start screen.

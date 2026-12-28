@@ -2,7 +2,7 @@
 // Run with:  node tests/net.test.js
 import { check, finish, section } from './report.js';
 import { lead, join, readCode, newCode, TIMES } from '../js/net/room.js';
-import { makeSeats, mayCommand, turnSeat } from '../js/sim/seats.js';
+import { makeSeats, mayCommand, turnSeat, seatOf, heroSeats } from '../js/sim/seats.js';
 import { Campaign, toSave, fromSave } from '../js/sim/campaign.js';
 
 // a relay in memory: every subscriber to a topic gets what is published to it
@@ -39,6 +39,33 @@ section('Seats');
   check(again && again.heroes.length === 5 && again.commands.length === camp.commands.length, 'a shared game saves and comes back');
 }
 
+section('Dungeon Master');
+{
+  check(makeSeats(2, 1).every((s) => !('dm' in s)), 'by default the computer is the Dungeon Master');
+  check(makeSeats(1, 1, 'Ann', 'me')[0].dm === true && makeSeats(1, 1, 'Ann', 'friend')[1].dm === true, 'it can be you or the first friend');
+  let threw = false;
+  try { makeSeats(0, 2, 'Ann', 'friend'); } catch (e) { threw = true; }
+  check(threw, 'but not a friend if none are joining');
+  const commands = ['move', 'attack', 'dash', 'end', 'auto'];
+  for (const who of ['me', 'friend']) {
+    const seats = makeSeats(2, 1, 'Ann', who);
+    const dm = who === 'me' ? 0 : 1;
+    const players = heroSeats(seats);
+    const camp = new Campaign(3, players.length);
+    const owners = new Set(camp.heroes.map((h) => seatOf(camp, h.id, seats)));
+    check(!owners.has(dm) && owners.size === players.length, `${who}: the Dungeon Master has no hero and everyone else has one`);
+    camp.command({ type: 'enter', dungeon: 'warren', party: camp.heroes.map((h) => h.id) });
+    const skipTo = (hero) => { for (let i = 0; i < 40 && camp.battle.heroTurn !== hero; i++) camp.command({ type: 'auto' }); };
+    skipTo(false);
+    check(turnSeat(camp, seats) === dm && turnSeat(camp, makeSeats(2, 1)) === -1, `${who}: the monsters' turns are theirs`);
+    check(commands.every((type) => seats.every((s, i) => mayCommand(camp, seats, i, { type }) === (i === dm))), `${who}: and nobody else's`);
+    skipTo(true);
+    check(!mayCommand(camp, seats, dm, { type: 'end' }), `${who}: they cannot play a hero's turn`);
+    const may = seats.map((s, i) => mayCommand(camp, seats, i, { type: 'retreat' }));
+    check(JSON.stringify(may) === JSON.stringify(who === 'me' ? [true, true, true, false] : [true, false, false, false]), `${who}: who may retreat`);
+  }
+}
+
 section('Codes');
 check(readCode(newCode()).length === 8, 'a code is 8 characters');
 check(readCode('abcd-efgh') === 'ABCDEFGH' && readCode('hello') === '', 'typed codes are tidied, nonsense refused');
@@ -46,7 +73,7 @@ check(readCode('abcd-efgh') === 'ABCDEFGH' && readCode('hello') === '', 'typed c
 section('Meeting');
 {
   TIMES.beat = 50;
-  const seats = makeSeats(2, 0, 'Ann');
+  const seats = makeSeats(2, 0, 'Ann', 'friend');
   const game = { started: false, save: null };
   const got = [];
   let changes = 0;
@@ -62,6 +89,7 @@ section('Meeting');
   };
   const bob = await friend('Bob', 'BOB');
   check(await until(() => bob.seat === 1), 'the first friend takes the first seat');
+  check(bob.state.seats[1].dm === true && !('dm' in bob.state.seats[0]), 'and hears who the Dungeon Master is');
   check(!seats.every((s) => s.type !== 'human' || s.here), 'one friend is still missing');
   const cat = await friend('Cat', 'CAT');
   check(await until(() => cat.seat === 2 && seats.every((s) => s.type !== 'human' || s.here)), 'now everyone is here');

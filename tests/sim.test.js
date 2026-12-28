@@ -8,6 +8,8 @@ import { Campaign, toSave, fromSave, SAVE_VERSION } from '../js/sim/campaign.js'
 import { CLASSES, DUNGEONS, RECRUIT_COST } from '../js/data.js';
 import { dist, W } from '../js/sim/grid.js';
 import { play } from './bot.js';
+import { snapshot } from './snapshot.js';
+import { readFileSync } from 'node:fs';
 
 const party = (hp = {}) => ['fighter', 'wizard', 'cleric', 'rogue'].map((cls, i) => ({ id: i + 1, name: `H${i + 1}`, cls, level: 1, hp: hp[cls] || CLASSES[cls].hp }));
 const hero = (b, cls) => b.units.find((u) => u.kind === cls);
@@ -256,4 +258,46 @@ section('Readiness');
   c.cleared.warren = true;
   check(c.readiness('crypt', all) === 'low', 'level 1 is too low for the crypt');
 }
+section('Old saves');
+for (const { save, end } of JSON.parse(readFileSync(new URL('./old-saves.json', import.meta.url)))) {
+  const c = fromSave(save);
+  check(c && JSON.stringify(snapshot(c)) === JSON.stringify(end), `a ${save.players}-player save recorded before the Dungeon Master choice replays the same`);
+}
+
+section('Playing the monsters');
+{
+  const c = new Campaign(5);
+  c.command({ type: 'enter', dungeon: 'warren', party: c.heroes.map((h) => h.id) });
+  const toMonster = () => { for (let i = 0; i < 40 && c.phase === 'battle' && c.battle.heroTurn; i++) c.command({ type: 'auto' }); };
+  toMonster();
+  let b = c.battle;
+  check(c.phase === 'battle' && !b.heroTurn, "a monster's turn comes round");
+  const u = b.cur;
+  const before = JSON.stringify(snapshot(c));
+  check(!!c.command({ type: 'special' }).error && JSON.stringify(snapshot(c)) === before, 'monsters have no special move, and asking changes nothing');
+  const [key] = [...b.reachable(u)].find(([, cost]) => cost > 0);
+  check(c.command({ type: 'move', x: key % W, y: Math.floor(key / W) }).ok && u.x === key % W, 'a monster can be moved by hand');
+  check(c.command({ type: 'dash' }).ok, 'and can dash');
+  check(c.command({ type: 'end' }).ok && b.cur !== u, 'and end its turn');
+  let hit = false;
+  for (let i = 0; i < 200 && !hit; i++) {
+    if (c.phase === 'cleared') c.command({ type: 'continue' });
+    b = c.battle;
+    if (c.phase !== 'battle') break;
+    const m = b.cur;
+    let plan = null;
+    for (const [at] of b.heroTurn ? [] : b.reachable(m)) {
+      const from = { x: at % W, y: Math.floor(at / W) };
+      const t = b.foesOf(m).find((f) => b.attackFor(m, f, from));
+      if (t) { plan = { from, t }; break; }
+    }
+    if (!plan) { c.command({ type: 'auto' }); continue; }
+    if (plan.from.x !== m.x || plan.from.y !== m.y) c.command({ type: 'move', ...plan.from });
+    hit = c.command({ type: 'attack', target: plan.t.id }).ok;
+  }
+  check(hit, 'a monster can attack a hero by hand');
+  const again = fromSave(JSON.parse(JSON.stringify(toSave(c))));
+  check(again && JSON.stringify(snapshot(again)) === JSON.stringify(snapshot(c)), 'and a fight with monsters played by hand saves and comes back');
+}
+
 finish('sim');

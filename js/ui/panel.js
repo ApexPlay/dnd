@@ -16,7 +16,7 @@ const bar = (hp, max) => {
 };
 const health = (hp, max) => `<div class="hp">${bar(hp, max)}<b>${hp}/${max}</b></div>`;
 const damage = (atk, bonus) => `${atk.dice}${bonus ? `+${bonus}` : ''}`;
-const weaponIcon = (cls, atk) => (cls === 'wizard' ? 'staff' : atk.range > 1 ? 'bow' : 'sword');
+const weaponIcon = (cls, atk) => (cls === 'wizard' || cls === 'darkmage' ? 'staff' : atk.range > 1 ? 'bow' : 'sword');
 
 export function topBar(camp) {
   const menu = `<button type="button" class="iconbtn" data-act="menu" aria-label="Menu">${icon('menu')}<span>Menu</span></button>`;
@@ -173,42 +173,56 @@ export function battlePanel(camp, ui) {
   const u = b.cur;
   const v = ui.view;
   const hero = u.team === 'hero';
-  const mine = hero && (!v || v.turn === v.seat);
-  const player = v && hero ? v.seats[v.turn] : null;
+  const passing = !v && !!ui.dmHere; // one device plays both sides
+  const mine = v ? v.turn >= 0 && v.turn === v.seat : hero || passing;
+  const player = v ? v.seats[v.turn] : null; // none when the computer is playing the monsters
   const sp = u.special;
   const full = sp && sp.kind === 'selfheal' && u.hp >= u.maxHp; // nothing for Second Wind to mend
-  const hint = !mine ? (player ? `Waiting for ${esc(player.name || 'a friend')}${player.type === 'human' && !player.here ? ' (away: the computer is playing)' : ''}…` : `${esc(u.name)} is acting…`)
-    : ui.mode === 'attack' ? `${esc(u.atk.name)}: tap an enemy with a red crosshair.`
+  const hint = !mine ? (player ? `Waiting for ${esc(player.name || 'a friend')}${player.dm ? ', the Dungeon Master' : ''}${player.type === 'human' && !player.here ? ' (away: the computer is playing)' : ''}…` : `${esc(u.name)} is acting…`)
+    : ui.mode === 'attack' ? (hero ? `${esc(u.atk.name)}: tap an enemy with a red crosshair.` : 'Tap a hero with a red crosshair.')
     : ui.mode === 'special' ? `${esc(sp.name)}: ${sp.kind === 'area' ? 'tap a square' : sp.kind === 'heal' ? 'tap an ally' : 'tap an enemy'}.`
-      : u.acted ? 'Move if you like, then end your turn.' : 'Tap a dotted square to move, or a red enemy to attack. A dashed outline means move closer first.';
+      : u.acted ? 'Move if you like, then end your turn.' : `Tap a dotted square to move, or a red ${hero ? 'enemy' : 'hero'} to attack. A dashed outline means move closer first.`;
   const left = mine
     ? `<div class="left"><span title="Moves left"><b>${u.movesLeft}</b>moves</span><span class="${u.acted ? 'used' : ''}" title="${u.acted ? 'Action used' : 'Action ready'}"><b>${u.acted ? 0 : 1}</b>action</span></div>` : '';
   const head = `<section class="turn" style="--c:${hero ? CLASSES[u.kind].color : FOE_COLOR}"><div class="face">${hero ? classIcon(u.kind) : foeIcon(u.kind)}</div>
     <div class="info"><h2>${esc(u.name)}</h2>${health(u.hp, u.maxHp)}</div>${left}</section>`;
-  const turn = v && mine ? '<b>Your turn.</b> ' : '';
-  const auto = `<button type="button" data-act="auto" class="${ui.auto ? 'on' : ''}" aria-pressed="${ui.auto}">Auto</button>`;
+  const turn = passing ? `<b>${hero ? 'Heroes’' : 'Dungeon Master’s'} turn.</b> ` : v && mine ? '<b>Your turn.</b> ' : '';
+  const auto = passing ? '<button type="button" data-act="auto" title="The computer plays this turn">Auto</button>'
+    : `<button type="button" data-act="auto" class="${ui.auto ? 'on' : ''}" aria-pressed="${ui.auto}">Auto</button>`;
+  // monsters have no special move; the whelp alone has a second attack, used from a distance
+  const special = sp
+    ? `<button type="button" data-act="special" class="act${ui.mode === 'special' ? ' on' : ''}" ${u.acted || u.uses <= 0 || full ? 'disabled' : ''} title="${esc(full ? 'Already at full health.' : specialText(sp, u.atk, u.dmgBonus))}">${icon('spark')}<b>${sp.name}</b><small>${full && u.uses > 0 ? 'HP is full' : `${u.uses} left`}</small></button>` : '';
+  const about = sp ? specialText(sp, u.atk, u.dmgBonus)
+    : u.ranged ? `${u.ranged.name}: +${u.ranged.bonus} to hit, ${u.ranged.dice} damage, ${squares(u.ranged.range)}. Used when the target is not next to you.` : '';
   const acts = mine
-    ? `<div class="acts">
-      <button type="button" data-act="attack" class="act${ui.mode === 'attack' ? ' on' : ''}" ${u.acted ? 'disabled' : ''}>${icon(weaponIcon(u.kind, u.atk))}<b>${u.atk.name}</b><small>+${u.atk.bonus} · ${damage(u.atk, u.dmgBonus)}</small></button>
-      <button type="button" data-act="special" class="act${ui.mode === 'special' ? ' on' : ''}" ${u.acted || u.uses <= 0 || full ? 'disabled' : ''} title="${esc(full ? 'Already at full health.' : specialText(sp, u.atk, u.dmgBonus))}">${icon('spark')}<b>${sp.name}</b><small>${full && u.uses > 0 ? 'HP is full' : `${u.uses} left`}</small></button>
+    ? `<div class="acts${sp ? '' : ' two'}">
+      <button type="button" data-act="attack" class="act${ui.mode === 'attack' ? ' on' : ''}" ${u.acted ? 'disabled' : ''}>${icon(weaponIcon(u.kind, u.atk))}<b>${u.ranged ? `${u.atk.name} or ${u.ranged.name}` : u.atk.name}</b><small>+${u.atk.bonus} · ${damage(u.atk, u.dmgBonus)}</small></button>
+      ${special}
       <button type="button" data-act="dash" class="act" ${u.acted ? 'disabled' : ''}>${icon('dash')}<b>Dash</b><small>Move again</small></button></div>
-      <p class="about">${esc(specialText(sp, u.atk, u.dmgBonus))}</p>` : '';
+      ${about ? `<p class="about">${esc(about)}</p>` : ''}` : '';
   const end = mine ? '<button type="button" data-act="end" class="primary">End turn</button>' : '';
   const log = b.log.slice(-30).map((l) => `<div>${esc(l)}</div>`).join('');
   const foes = b.units.filter((o) => o.team !== 'hero' && !o.down).length;
   return `${head}<p class="hint">${turn}${hint}</p>${acts}<div class="turnrow">${end}${auto}</div><div class="log">${log}</div>
-    <div class="leave"><span class="round">Round ${b.round} · ${foes} ${foes === 1 ? 'foe' : 'foes'} left</span><button type="button" class="quiet" data-act="retreat">${icon('flag')}Retreat</button></div>`;
+    <div class="leave"><span class="round">Round ${b.round} · ${foes} ${foes === 1 ? 'foe' : 'foes'} left</span>${passing && !hero ? '' : `<button type="button" class="quiet" data-act="retreat">${icon('flag')}Retreat</button>`}</div>`;
 }
 
-export function orderStrip(camp) {
+/** Heroes and monsters apart, each side in the order it acts. `who` is playing the current turn. */
+export function orderStrip(camp, who) {
   const b = camp.battle;
   if (!b) return '';
-  return b.order.map((id, i) => {
+  const chip = (id) => {
     const u = b.unit(id);
+    const i = b.order.indexOf(id);
     const hero = u.team === 'hero';
     const about = esc(`${u.name}: ${u.down ? 'down' : `HP ${u.hp}/${u.maxHp}`}`);
     const label = hero ? esc(u.name.split(' ')[0]) : `${u.letter}${u.num || ''}`.toUpperCase();
     return `<button type="button" class="turnchip${i === b.turn && !b.over ? ' cur' : ''}${u.down ? ' off' : ''}${hero ? '' : ' foe'}" data-act="spot" data-id="${u.id}" title="${about}" aria-label="${about}" style="--c:${hero ? CLASSES[u.kind].color : FOE_COLOR}">${hero ? classIcon(u.kind) : foeIcon(u.kind)}<b>${label}</b><i class="hpbar"><i style="width:${u.down ? 0 : percent(u.hp, u.maxHp)}%"></i></i></button>`;
+  };
+  return [['hero', 'Heroes'], ['monster', 'Monsters']].map(([team, name]) => {
+    const now = !b.over && b.cur.team === team;
+    const label = now && who ? `${name} · ${esc(who)}` : name;
+    return `<div class="side ${team === 'hero' ? 'heroes' : 'monsters'}${now ? ' now' : ''}" role="group" aria-label="${now && who ? `${name}, playing now: ${esc(who)}` : name}"><span aria-hidden="true">${label}</span><div>${b.order.filter((id) => b.unit(id).team === team).map(chip).join('')}</div></div>`;
   }).join('');
 }
 

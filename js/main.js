@@ -1,8 +1,8 @@
 // Ties the game to the screen: draws it, listens for taps, plays the computer's turns at a watchable
 // pace, saves after every move, and runs the menu and waiting room for shared games.
-import { Campaign, toSave, fromSave, SAVE_VERSION } from './sim/campaign.js';
-import { makeSeats, mayCommand, turnSeat, seatOf, MAX_SEATS } from './sim/seats.js';
-import { lead, join, readCode, newCode } from './net/room.js';
+import { Campaign, toSave, fromSave } from './sim/campaign.js';
+import { makeSeats, mayCommand, turnSeat, seatOf, heroSeats, MAX_SEATS } from './sim/seats.js';
+import { lead, join, readCode, newCode, NET_VERSION } from './net/room.js';
 import { Stage } from './view/draw.js';
 import { topBar, basePanel, battlePanel, orderStrip, dialog } from './ui/panel.js';
 import { dist } from './sim/grid.js';
@@ -17,7 +17,11 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 let camp = null;
 let session = null; // a game with more than one seat: { role, seats, seat, room, started, code }
+// shown at the foot of the page; goes up with every release (see CLAUDE.md)
+const RELEASE = '1.1';
 let solo = false; // is there a campaign of one's own to carry on
+let dmHere = false; // in a game of one's own, the monsters are played by hand on this device
+let ended = { at: 0, count: -1 }; // the last 'end turn' a friend sent
 const ui = { tab: 'party', party: new Set(), dungeon: null, site: null, hover: null, open: null, hire: null, spot: null, mode: 'move', auto: false, marks: [], last: 0, sig: '', view: null };
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
@@ -27,10 +31,10 @@ const fresh = (players) => new Campaign((Math.random() * 2 ** 32) >>> 0, players
 function load() {
   const data = read(KEY);
   const c = data && fromSave(data);
-  return { camp: c || null, found: !!data };
+  return { camp: c || null, found: !!data, dm: !!(c && data.dm) };
 }
 function save() {
-  if (!session) write(KEY, toSave(camp));
+  if (!session) write(KEY, { ...toSave(camp), ...(dmHere && { dm: true }) });
   else if (session.role === 'leader' && session.started) write(SHARED, { save: toSave(camp), seats: session.seats, code: session.code });
 }
 function begin(c) {
@@ -82,13 +86,20 @@ $('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) a
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') answer(false); });
 
 /** May this device act for the hero whose turn it is? */
-const myTurn = () => !session || turnSeat(camp, session.seats) === session.seat;
+function myTurn() {
+  const b = camp?.battle;
+  if (!b || b.over) return false;
+  if (session) { const turn = turnSeat(camp, session.seats); return turn >= 0 && turn === session.seat; }
+  return b.heroTurn || dmHere;
+}
 
 /** Carries out a command here and tidies up after it. */
 function apply(cmd) {
   const wasBattle = camp.phase === 'battle';
+  const was = camp.battle?.cur;
   const r = camp.command(cmd);
   if (r.error) return r;
+  if (camp.battle?.cur !== was) ui.mode = 'move'; // a new turn starts by moving
   if (camp.phase !== 'battle') { ui.auto = false; ui.mode = 'move'; if (wasBattle) stage.clear(); }
   ui.last = performance.now();
   ui.sig = '';
@@ -98,6 +109,11 @@ function apply(cmd) {
 /** Gives a command to the game, saving and showing what came of it. A friend asks the leader. */
 function act(cmd, quiet = false) {
   if (session && session.role === 'friend') {
+    // the turn only changes when the leader answers, so a double tap must not end the next one too
+    if (cmd.type === 'end') {
+      if (ended.count === camp.commands.length && performance.now() - ended.at < 1500) return { ok: true };
+      ended = { at: performance.now(), count: camp.commands.length };
+    }
     ui.last = performance.now();
     session.room.send(cmd);
     return { ok: true };
@@ -114,7 +130,7 @@ function act(cmd, quiet = false) {
 function marks() {
   const b = camp.battle;
   const out = [];
-  if (!b || !b.heroTurn || ui.auto || !myTurn()) return out;
+  if (!b || ui.auto || !myTurn()) return out;
   const u = b.cur;
   const sp = u.special;
   if (ui.mode === 'special' && sp) {
@@ -149,7 +165,7 @@ $('cv').addEventListener('pointerup', (e) => {
     return;
   }
   const b = camp.battle;
-  if (camp.phase !== 'battle' || !b.heroTurn || ui.auto || !myTurn()) return;
+  if (camp.phase !== 'battle' || ui.auto || !myTurn()) return;
   const t = stage.tileAt(px, py);
   if (!t) return;
   const u = b.cur;
@@ -163,7 +179,7 @@ $('cv').addEventListener('pointerup', (e) => {
     return;
   }
   if (b.rocks.has(t.y * 10 + t.x)) { toast('Rock: nobody can walk through it. It does not block shots or spells.'); return; }
-  if (alive && alive.team === 'monster') { if (act({ type: 'attack', target: alive.id }).ok) ui.mode = 'move'; }
+  if (alive && alive.team !== u.team) { if (act({ type: 'attack', target: alive.id }).ok) ui.mode = 'move'; }
   else if (ui.mode === 'attack') toast('Pick an enemy.');
   else if (!alive) act({ type: 'move', x: t.x, y: t.y });
 });
@@ -235,7 +251,12 @@ document.addEventListener('click', (e) => {
     }
     case 'dash': ui.mode = 'move'; act({ type: 'dash' }); break;
     case 'end': ui.mode = 'move'; act({ type: 'end' }); break;
-    case 'auto': ui.auto = !ui.auto; ui.last = 0; break;
+    case 'auto':
+      ui.mode = 'move';
+      // with one device playing both sides, Auto plays this one turn and no more
+      if (!session && dmHere) act({ type: 'auto' });
+      else { ui.auto = !ui.auto; ui.last = 0; }
+      break;
     case 'retreat':
       ask('Retreat?', 'Retreat from this fight? You keep the loot so far.', 'Retreat', () => {
         if (camp && camp.phase === 'battle') act({ type: 'retreat' });
@@ -281,7 +302,8 @@ function showLobby() {
     const waiting = seat.type === 'human' && !seat.here;
     const who = waiting ? 'Waiting for a friend…' : esc(seat.name || 'Leader');
     const tag = i === s.seat ? 'You' : { computer: 'Computer', leader: 'Leader' }[seat.type] || (seat.here ? 'Joined' : '');
-    return `<li class="${waiting ? 'dim' : ''}">${who} ${tag ? `<span class="tag">${tag}</span>` : ''}</li>`;
+    const tags = [tag, seat.dm && 'Dungeon Master'].filter(Boolean).map((t) => `<span class="tag">${t}</span>`).join(' ');
+    return `<li class="${waiting ? 'dim' : ''}">${who} ${tags}</li>`;
   }).join('');
   const missing = s.seats.filter((seat) => seat.type === 'human' && !seat.here).length;
   $('start').hidden = !leader;
@@ -298,6 +320,7 @@ function endSession(why) {
   session = null;
   const own = load();
   solo = !!own.camp;
+  dmHere = own.dm;
   begin(own.camp || fresh());
   $('join').disabled = false;
   showMenu();
@@ -308,12 +331,13 @@ function endSession(why) {
 async function openRoom(seats, code, started) {
   const s = { role: 'leader', seats, seat: 0, room: null, started, code: code || '' };
   session = s;
+  dmHere = false;
   if (!seats.some((seat) => seat.type === 'human')) return s;
   note('Opening a room…');
   $('new').disabled = true;
   try {
     s.room = await lead({
-      version: SAVE_VERSION,
+      version: NET_VERSION,
       seats,
       code: code || undefined,
       state: () => ({ started: s.started, save: s.started ? toSave(camp) : null }),
@@ -338,10 +362,13 @@ async function openRoom(seats, code, started) {
 function newGame() {
   const humans = Number($('humans').value);
   const computers = Number($('computers').value);
+  const dm = $('dm').value;
   if (1 + humans + computers > MAX_SEATS) { note(`At most ${MAX_SEATS} players, counting you.`); return; }
+  if (dm === 'friend' && !humans) { note('Choose at least 1 friend to be the Dungeon Master.'); return; }
   if (!humans && !computers) {
     const start = () => {
       solo = true;
+      dmHere = dm === 'me';
       begin(fresh());
       save();
       screen(null);
@@ -351,7 +378,7 @@ function newGame() {
     return;
   }
   const open = async () => {
-    const s = await openRoom(makeSeats(humans, computers, $('name').value.trim()), '', false);
+    const s = await openRoom(makeSeats(humans, computers, $('name').value.trim(), dm), '', false);
     if (!s) return;
     if (humans) showLobby();
     else startShared();
@@ -365,10 +392,29 @@ function startShared() {
   // not until every friend has joined
   if (!s || s.seats.some((seat) => seat.type === 'human' && !seat.here)) return;
   s.started = true;
-  begin(fresh(s.seats.length));
+  begin(fresh(heroSeats(s.seats).length));
   save();
   if (s.room) s.room.refresh();
   screen(null);
+  if (s.seats[0].dm) toast(part(s));
+}
+
+/** What this device's player is in a shared game. */
+function part(s) {
+  if (s.seats[s.seat]?.dm) return 'You are the Dungeon Master: you play the monsters.';
+  const players = heroSeats(s.seats);
+  return `You are player ${players.indexOf(s.seat) + 1} of ${players.length}.`;
+}
+
+/** Says who will do what at the table being set up. */
+function tableNote() {
+  const humans = Number($('humans').value);
+  const others = humans + Number($('computers').value);
+  const dm = $('dm').value;
+  const text = dm === 'computer' ? `${others ? 'You and the others share the heroes.' : 'You play all the heroes.'} The computer plays the monsters.`
+    : dm === 'me' ? (others ? 'You play the monsters. The others play the heroes.' : 'You play both sides, or pass the device to a friend for the monsters’ turns.')
+      : humans ? 'The first friend to join plays the monsters. Everyone else plays the heroes.' : 'Choose at least 1 friend.';
+  $('tablenote').textContent = `${text} Up to ${MAX_SEATS} players, counting you.`;
 }
 
 async function resumeShared() {
@@ -392,6 +438,7 @@ async function joinGame() {
   write(JOINED, { code, name, player });
   const s = { role: 'friend', seats: [], seat: -1, room: null, started: false, code };
   session = s;
+  dmHere = false;
   note('Looking for the game…');
   $('join').disabled = true;
   const take = (state) => {
@@ -405,7 +452,7 @@ async function joinGame() {
     const first = !s.started;
     s.started = true;
     begin(c);
-    if (first) { screen(null); toast(`You are player ${s.seat + 1} of ${s.seats.length}.`); }
+    if (first) { screen(null); toast(part(s)); }
   };
   const why = {
     none: 'No game answered to that code. Check it, and that the leader is still waiting.',
@@ -416,7 +463,7 @@ async function joinGame() {
   };
   try {
     s.room = await join({
-      version: SAVE_VERSION,
+      version: NET_VERSION,
       code,
       name,
       player,
@@ -440,6 +487,7 @@ async function joinGame() {
 
 $('resume').addEventListener('click', () => screen(null));
 $('new').addEventListener('click', newGame);
+for (const id of ['humans', 'computers', 'dm']) $(id).addEventListener('change', tableNote);
 $('join').addEventListener('click', joinGame);
 $('resumeShared').addEventListener('click', resumeShared);
 $('start').addEventListener('click', startShared);
@@ -464,7 +512,8 @@ function view() {
     owner: (id) => {
       // before a trip, only the leader knows who is going
       if (!camp.run && (seat !== 0 || !ui.party.has(id))) return '';
-      const at = camp.run ? seatOf(camp, id, seats) : [...ui.party].indexOf(id) % seats.length;
+      const players = heroSeats(seats);
+      const at = camp.run ? seatOf(camp, id, seats) : players[[...ui.party].indexOf(id) % players.length];
       if (at === seat) return 'You';
       return seats[at].name || `Player ${at + 1}`;
     },
@@ -479,6 +528,7 @@ function render() {
     stage.resize();
   }
   ui.view = view();
+  ui.dmHere = !session && dmHere;
   const who = session ? session.seats.map((s) => `${s.name}:${s.here}`).join() : '';
   const sig = [camp.commands.length, camp.phase, ui.tab, ui.mode, ui.auto, ui.party.size, ui.site, b ? b.log.length : 0, who].join('|');
   if (sig === ui.sig) return;
@@ -500,15 +550,27 @@ function render() {
   $('dialog').hidden = !html;
   if (html) $('dialog').firstElementChild.innerHTML = html;
   if (ui.view && !ui.view.leader) { // the town and the trips are the leader's to run
-    for (const el of document.querySelectorAll('#panel [data-act], #dialog [data-act]')) if (LEADER_ONLY.includes(el.dataset.act)) el.disabled = true;
+    // a retreat is the one exception: see mayCommand
+    const retreat = mayCommand(camp, session.seats, session.seat, { type: 'retreat' });
+    for (const el of document.querySelectorAll('#panel [data-act], #dialog [data-act]')) if (LEADER_ONLY.includes(el.dataset.act) && !(retreat && el.dataset.act === 'retreat')) el.disabled = true;
   }
+}
+
+/** Who is playing the current turn, in a word. */
+function playing() {
+  const b = camp.battle;
+  if (!session) return (b.heroTurn ? !ui.auto : dmHere) ? 'You' : 'Computer';
+  const turn = turnSeat(camp, session.seats);
+  const seat = session.seats[turn];
+  if (turn === session.seat) return 'You';
+  return !seat || seat.type === 'computer' || (seat.type === 'human' && !seat.here) ? 'Computer' : seat.name || 'Friend';
 }
 
 /** The turn order, scrolled sideways to whoever's turn has just come. */
 function renderOrder() {
   const strip = $('order');
   const left = strip.scrollLeft;
-  strip.innerHTML = camp.phase === 'battle' ? orderStrip(camp) : '';
+  strip.innerHTML = camp.phase === 'battle' ? orderStrip(camp, playing()) : '';
   strip.scrollLeft = left;
   const cur = camp.phase === 'battle' ? camp.battle.cur.id : null;
   if (cur === ui.shownCur) return;
@@ -527,15 +589,16 @@ function frame(now) {
   // a game of one's own waits while the menu or a question is open; a shared one carries on
   const running = session ? session.started : $('menu').hidden && !asked;
   if (running && camp.phase === 'battle' && !camp.battle.over && now - ui.last > PACE) {
-    const monster = camp.battle.cur.team === 'monster';
+    const monster = !camp.battle.heroTurn;
     if (!session) {
-      if (monster || ui.auto) act({ type: 'auto' });
+      if (monster ? !dmHere : ui.auto) act({ type: 'auto' });
     } else {
       const turn = turnSeat(camp, session.seats);
       const seat = session.seats[turn];
       const mine = turn === session.seat && ui.auto;
-      // the leader's device plays the monsters, the computer players and anyone who has dropped out
-      const standIn = session.role === 'leader' && (monster || seat.type === 'computer' || (seat.type === 'human' && !seat.here));
+      // the leader's device plays the computer players, anyone who has dropped out, and the monsters
+      // when nobody at the table is the Dungeon Master (turn is -1 then)
+      const standIn = session.role === 'leader' && (!seat || seat.type === 'computer' || (seat.type === 'human' && !seat.here));
       if (mine || standIn) act({ type: 'auto' }, true);
     }
   }
@@ -551,8 +614,10 @@ function frame(now) {
 
 const loaded = load();
 solo = !!loaded.camp;
+dmHere = loaded.dm;
+tableNote();
 begin(loaded.camp || fresh());
-$('buildid').textContent = `Version ${SAVE_VERSION}`;
+$('buildid').textContent = `Version ${RELEASE}`;
 showMenu();
 if (loaded.found && !loaded.camp) note('Your saved campaign is from an older version and can no longer be opened.');
 const invited = readCode(location.hash.startsWith('#join=') ? location.hash : '');

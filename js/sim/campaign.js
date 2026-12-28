@@ -165,7 +165,6 @@ export class Campaign {
   fight(c) {
     if (this.phase !== 'battle') return { error: 'There is no fight.' };
     const b = this.battle;
-    if (!b.heroTurn && c.type !== 'retreat' && c.type !== 'auto') return { error: 'It is not your turn.' };
     let r;
     if (c.type === 'move') r = b.move(c.x, c.y);
     else if (c.type === 'attack') r = b.attack(c.target);

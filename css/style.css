@@ -8,11 +8,11 @@
   --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --grain: repeating-linear-gradient(92deg, rgba(255,220,170,.025) 0 2px, transparent 2px 7px), linear-gradient(#33211700, #1d120c66);
   --card-shadow: 0 2px 0 #1009064d, inset 0 0 24px #b98f4a26;
-  --hud: 56px; --order-h: 74px; --vh: 1vh;
+  --hud: 56px; --order-h: 90px; --vh: 1vh;
 }
 @supports (height: 1dvh) { :root { --vh: 1dvh; } }
 @media (max-width: 520px) { :root { --hud: 52px; } }
-@media (max-width: 519.98px) { :root { --order-h: 58px; } }
+@media (max-width: 519.98px) { :root { --order-h: 74px; } }
 
 /* base */
 * { box-sizing: border-box; }
@@ -227,6 +227,7 @@ button.chip { position: relative; flex-direction: column; gap: 4px; min-height: 
 .left .used { opacity: .45; }
 .hint { min-height: 40px; font-size: 15px; color: var(--cream); }
 .acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.acts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .act { flex-direction: column; gap: 2px; min-height: 72px; padding: 6px 4px; text-align: center; background: var(--paper); border-color: var(--paper-3); color: var(--ink); }
 .act b { font-size: 14px; }
 .act small { color: var(--ink-2); }
@@ -249,11 +250,17 @@ body[data-mode=battle] .about { margin-top: -2px; }
 
 /* turn order over the top of the board */
 #order {
-  position: absolute; top: 0; left: 0; right: 0; height: var(--order-h); display: flex; gap: 6px; justify-content: safe center; align-items: flex-start;
+  position: absolute; top: 0; left: 0; right: 0; height: var(--order-h); display: flex; gap: 14px; justify-content: safe center; align-items: flex-start;
   overflow: auto hidden; padding: 4px 8px 8px; scrollbar-width: none; background: linear-gradient(#17100cf2, #17100c99);
 }
 #order:empty { display: none; }
 #order::-webkit-scrollbar { display: none; }
+/* one group a side, with its name over it */
+.side { flex: none; }
+.side > span { display: block; height: 16px; font: 700 11px/14px var(--body); letter-spacing: .08em; text-transform: uppercase; text-align: center; color: var(--cream-2); border-bottom: 2px solid #5f8fc0; margin-bottom: 0; }
+.side.monsters > span { border-color: #b0432f; }
+.side.now > span { color: #2a1608; background: var(--ember-hi); border-color: var(--ember-hi); border-radius: 3px 3px 0 0; padding: 0 5px; white-space: nowrap; }
+.side > div { display: flex; gap: 6px; padding-top: 2px; }
 .turnchip {
   position: relative; flex: none; flex-direction: column; justify-content: flex-start; gap: 0; width: 44px; height: 62px; min-height: 0; padding: 0;
   color: var(--ink); background: linear-gradient(var(--c) 0 68%, var(--paper) 68%); border: 1px solid var(--ink);
@@ -264,13 +271,15 @@ body[data-mode=battle] .about { margin-top: -2px; }
 .hpbar i { display: block; height: 100%; background: var(--moss); }
 .turnchip.foe { border-color: #5a1a12; border-width: 2px; clip-path: polygon(0 0, 100% 0, 100% 86%, 86% 100%, 14% 100%, 0 86%); }
 /* the current foe keeps square corners: a clip would cut off its ring and pointer */
-.turnchip.cur { outline: 3px solid var(--ember-hi); outline-offset: 0; transform: translateY(2px); clip-path: none; }
+.turnchip.cur { outline: 3px solid var(--ember-hi); outline-offset: 0; transform: translateY(2px); clip-path: none; box-shadow: 0 0 12px 3px var(--ember-hi); }
 .turnchip.cur::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--ember-hi); transform: translateY(2px); }
 .turnchip.off { filter: grayscale(1); opacity: .4; }
 @container (min-width: 520px) { .turnchip:not(.foe) { width: 54px; } .turnchip b { text-overflow: ellipsis; } }
 @container (max-width: 519.98px) {
-  #order, #toast { --order-h: 58px; }
-  .turnchip { width: 40px; height: 46px; }
+  #order, #toast { --order-h: 74px; }
+  #order { gap: 8px; padding-left: 4px; padding-right: 4px; }
+  .side > div { gap: 3px; }
+  .turnchip { width: 36px; height: 46px; }
   .turnchip svg { width: 22px; height: 22px; margin-top: 4px; }
   .turnchip b { bottom: 4px; font-size: 13px; line-height: 11px; }
   .turnchip:not(.foe) b { display: none; }
@@ -316,6 +325,7 @@ body[data-mode=battle] #toast { top: calc(var(--order-h) + 12px); }
 fieldset { min-width: 0; border: 0; margin: 16px 0 0; padding: 0; text-align: left; }
 legend { width: 100%; padding: 0 0 6px; font: 700 18px/1.2 var(--display); }
 .players { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field.wide { grid-column: 1 / -1; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 14px; color: var(--ink-2); }
 input, select {
   width: 100%; min-width: 0; min-height: 44px; padding: 6px 10px; font: 16px var(--body); color: var(--ink);

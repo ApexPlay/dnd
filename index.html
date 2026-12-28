@@ -57,8 +57,9 @@
           <div class="players">
             <label class="field">Friends joining <select id="humans"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
             <label class="field">Computer players <select id="computers"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+            <label class="field wide">Dungeon Master <select id="dm"><option value="computer">Computer</option><option value="me">Me</option><option value="friend">A friend</option></select></label>
           </div>
-          <p class="small">Everyone plays together against the dungeons, up to 5 players counting you.</p>
+          <p class="small" id="tablenote"></p>
           <button id="new" type="button" class="primary">New campaign</button>
         </fieldset>
         <details class="friends" open>

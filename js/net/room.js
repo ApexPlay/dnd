@@ -12,6 +12,8 @@ export const TIMES = { answer: 15000, beat: 2000, silent: 30000 };
 // no 0 or O, 1, I or L: codes get read out and typed by hand
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 8;
+// raised when devices on different versions could no longer play together
+export const NET_VERSION = 2;
 
 export function newCode() {
   const limit = 256 - (256 % LETTERS.length); // so every letter is as likely as any other
@@ -98,7 +100,7 @@ export async function lead({ version, seats, code = newCode(), connect = subscri
   const place = await meetingPlace(code);
   const friends = new Map(); // player id -> { seat, socket, heard }
   let closed = false;
-  const table = () => seats.map((s) => ({ type: s.type, name: s.name, here: s.type !== 'human' || !!s.here }));
+  const table = () => seats.map((s) => ({ type: s.type, name: s.name, here: s.type !== 'human' || !!s.here, ...(s.dm && { dm: true }) }));
   const net = lines(place, place.leaderTopic, place.friendTopic, {
     onReady() {},
     onNote(note, socket) { receive(note, socket); },
