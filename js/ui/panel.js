@@ -205,7 +205,7 @@ export function orderStrip(camp) {
     const u = b.unit(id);
     const hero = u.team === 'hero';
     const about = esc(`${u.name}: ${u.down ? 'down' : `HP ${u.hp}/${u.maxHp}`}`);
-    const label = hero ? esc(u.name.slice(0, 5)) : `${u.letter}${u.num || ''}`.toUpperCase();
+    const label = hero ? esc(u.name.split(' ')[0]) : `${u.letter}${u.num || ''}`.toUpperCase();
     return `<button type="button" class="turnchip${i === b.turn && !b.over ? ' cur' : ''}${u.down ? ' off' : ''}${hero ? '' : ' foe'}" data-act="spot" data-id="${u.id}" title="${about}" aria-label="${about}" style="--c:${hero ? CLASSES[u.kind].color : FOE_COLOR}">${hero ? classIcon(u.kind) : foeIcon(u.kind)}<b>${label}</b><i class="hpbar"><i style="width:${u.down ? 0 : percent(u.hp, u.maxHp)}%"></i></i></button>`;
   }).join('');
 }
