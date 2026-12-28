@@ -18,7 +18,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 let camp = null;
 let session = null; // a game with more than one seat: { role, seats, seat, room, started, code }
 let solo = false; // is there a campaign of one's own to carry on
-const ui = { tab: 'party', party: new Set(), site: null, hover: null, open: null, hire: null, spot: null, mode: 'move', auto: false, marks: [], last: 0, sig: '', view: null };
+const ui = { tab: 'party', party: new Set(), dungeon: null, site: null, hover: null, open: null, hire: null, spot: null, mode: 'move', auto: false, marks: [], last: 0, sig: '', view: null };
 
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* no storage: the game still plays */ } };
@@ -53,6 +53,33 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, Math.max(2200, text.length * 55));
 }
+
+// --- are you sure? ----------------------------------------------------------------------
+let asked = null; // what to do on yes, and where the focus was
+
+/** A yes-or-no question over the game; `onYes` runs only if they agree. */
+function ask(title, text, yes, onYes) {
+  asked = { onYes, from: document.activeElement };
+  $('confirm-title').textContent = title;
+  $('confirm-text').textContent = text;
+  $('confirm-yes').textContent = yes;
+  $('confirm').hidden = false;
+  $('confirm-no').focus();
+}
+
+function answer(agreed) {
+  if (!asked) return;
+  const { onYes, from } = asked;
+  asked = null;
+  $('confirm').hidden = true;
+  if (from && from.isConnected) from.focus();
+  if (agreed) onYes();
+}
+
+$('confirm-no').addEventListener('click', () => answer(false));
+$('confirm-yes').addEventListener('click', () => answer(true));
+$('confirm').addEventListener('click', (e) => { if (e.target === $('confirm')) answer(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') answer(false); });
 
 /** May this device act for the hero whose turn it is? */
 const myTurn = () => !session || turnSeat(camp, session.seats) === session.seat;
@@ -111,7 +138,7 @@ function marks() {
 
 // --- taps on the picture --------------------------------------------------------------
 $('cv').addEventListener('pointerup', (e) => {
-  if (!camp || !$('menu').hidden || !$('dialog').hidden) return;
+  if (!camp || !$('menu').hidden || !$('dialog').hidden || !$('confirm').hidden) return;
   const r = $('cv').getBoundingClientRect();
   const px = e.clientX - r.left, py = e.clientY - r.top;
   if (camp.phase === 'base') {
@@ -209,7 +236,12 @@ document.addEventListener('click', (e) => {
     case 'dash': ui.mode = 'move'; act({ type: 'dash' }); break;
     case 'end': ui.mode = 'move'; act({ type: 'end' }); break;
     case 'auto': ui.auto = !ui.auto; ui.last = 0; break;
-    case 'retreat': if (confirm('Retreat from this fight? You keep the loot so far.')) act({ type: 'retreat' }); break;
+    case 'retreat':
+      ask('Retreat?', 'Retreat from this fight? You keep the loot so far.', 'Retreat', () => {
+        if (camp && camp.phase === 'battle') act({ type: 'retreat' });
+        ui.sig = '';
+      });
+      break;
     case 'continue': act({ type: 'continue' }); break;
     case 'leave': act({ type: 'leave' }); break;
     case 'done': act({ type: 'done' }); break;
@@ -303,23 +335,29 @@ async function openRoom(seats, code, started) {
   return s;
 }
 
-async function newGame() {
+function newGame() {
   const humans = Number($('humans').value);
   const computers = Number($('computers').value);
   if (1 + humans + computers > MAX_SEATS) { note(`At most ${MAX_SEATS} players, counting you.`); return; }
   if (!humans && !computers) {
-    if (solo && !confirm('Start a new campaign? Your current one will be lost.')) return;
-    solo = true;
-    begin(fresh());
-    save();
-    screen(null);
+    const start = () => {
+      solo = true;
+      begin(fresh());
+      save();
+      screen(null);
+    };
+    if (solo) ask('New campaign?', 'Start a new campaign? Your current one will be lost.', 'Start new', start);
+    else start();
     return;
   }
-  if (read(SHARED) && !confirm('Start a new shared game? The one you were leading will be lost.')) return;
-  const s = await openRoom(makeSeats(humans, computers, $('name').value.trim()), '', false);
-  if (!s) return;
-  if (humans) showLobby();
-  else startShared();
+  const open = async () => {
+    const s = await openRoom(makeSeats(humans, computers, $('name').value.trim()), '', false);
+    if (!s) return;
+    if (humans) showLobby();
+    else startShared();
+  };
+  if (read(SHARED)) ask('New shared game?', 'Start a new shared game? The one you were leading will be lost.', 'Start new', open);
+  else open();
 }
 
 function startShared() {
@@ -435,17 +473,29 @@ function view() {
 
 function render() {
   const b = camp.battle;
+  const mode = b ? 'battle' : 'base';
+  if (document.body.dataset.mode !== mode) { // the layout differs, so the picture changes size
+    document.body.dataset.mode = mode;
+    stage.resize();
+  }
   ui.view = view();
   const who = session ? session.seats.map((s) => `${s.name}:${s.here}`).join() : '';
   const sig = [camp.commands.length, camp.phase, ui.tab, ui.mode, ui.auto, ui.party.size, ui.site, b ? b.log.length : 0, who].join('|');
   if (sig === ui.sig) return;
   ui.sig = sig;
   $('top').innerHTML = topBar(camp);
+  // the list keeps its place while it is redrawn, but a new tab or place starts at the top
+  const same = ui.tab === ui.shownTab && (!ui.site || ui.site === ui.shownSite);
+  const scrolled = same ? $('panel').querySelector('.body')?.scrollTop || 0 : 0;
   $('panel').innerHTML = camp.phase === 'battle' ? battlePanel(camp, ui) : basePanel(camp, ui);
+  const list = $('panel').querySelector('.body');
+  if (list) list.scrollTop = scrolled;
+  ui.shownTab = ui.tab;
+  ui.shownSite = ui.site;
   // a hire preview opens below the fold on small screens, so bring it into view once
   if (ui.hire && ui.hire !== ui.shownHire) $('panel').querySelector('.hire')?.scrollIntoView({ block: 'nearest' });
   ui.shownHire = ui.hire;
-  $('order').innerHTML = camp.phase === 'battle' ? orderStrip(camp) : '';
+  renderOrder();
   const html = dialog(camp);
   $('dialog').hidden = !html;
   if (html) $('dialog').firstElementChild.innerHTML = html;
@@ -454,11 +504,28 @@ function render() {
   }
 }
 
+/** The turn order, scrolled sideways to whoever's turn has just come. */
+function renderOrder() {
+  const strip = $('order');
+  const left = strip.scrollLeft;
+  strip.innerHTML = camp.phase === 'battle' ? orderStrip(camp) : '';
+  strip.scrollLeft = left;
+  const cur = camp.phase === 'battle' ? camp.battle.cur.id : null;
+  if (cur === ui.shownCur) return;
+  ui.shownCur = cur;
+  const chip = strip.querySelector('.turnchip.cur');
+  if (!chip) return;
+  const s = strip.getBoundingClientRect();
+  const c = chip.getBoundingClientRect();
+  if (c.left < s.left) strip.scrollLeft += c.left - s.left - 8;
+  else if (c.right > s.right) strip.scrollLeft += c.right - s.right + 8;
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   if (!camp) return;
-  // a game of one's own waits while the menu is open; a shared one carries on
-  const running = session ? session.started : $('menu').hidden;
+  // a game of one's own waits while the menu or a question is open; a shared one carries on
+  const running = session ? session.started : $('menu').hidden && !asked;
   if (running && camp.phase === 'battle' && !camp.battle.over && now - ui.last > PACE) {
     const monster = camp.battle.cur.team === 'monster';
     if (!session) {
@@ -472,6 +539,7 @@ function frame(now) {
       if (mine || standIn) act({ type: 'auto' }, true);
     }
   }
+  ui.dungeon = camp.run ? camp.run.dungeon : null;
   if (camp.phase === 'battle') {
     ui.marks = marks();
     stage.drawBattle(camp.battle, ui, now);

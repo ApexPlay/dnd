@@ -1,4 +1,4 @@
-// Small class pictures, drawn as SVG so they stay sharp at any size.
+// Small pictures, drawn as SVG so they stay sharp at any size. All are solid shapes on a 24×24 grid.
 const PATHS = {
   fighter: '<path d="M19 3l2 2-9.5 9.5-2-2zM6.5 11.5l6 6-1.5 1.5-2-2-3 3-2-2 3-3-2-2z"/>', // sword
   wizard: '<path d="M4 18.5L13 9.5l1.5 1.5-9 9zM17 2l1.4 3.6L22 7l-3.6 1.4L17 12l-1.4-3.6L12 7l3.6-1.4z"/>', // staff and spark
@@ -7,4 +7,48 @@ const PATHS = {
   ranger: '<path d="M7 2c8 2 12 6 12 10s-4 8-12 10v-2c6-2 10-5 10-8S13 6 7 4zM7 3h1.400v18H7zM3 11h11v-2.500l4 3.500-4 3.500V13H3z"/>', // bow
 };
 
-export const classIcon = (cls, color = '#10151f') => `<svg viewBox="0 0 24 24" fill="${color}" aria-hidden="true">${PATHS[cls]}</svg>`;
+// Heads of the monsters. Eyes are holes, cut with the even-odd rule.
+const FOES = {
+  goblin: '<path fill-rule="evenodd" d="M12 5c4 0 6 2.500 6 4l5.500-3-2.500 7-3.500 1c-1 3-3.500 6-5.500 6s-4.500-3-5.500-6L3 13 .500 6 6 9c0-1.500 2-4 6-4zM8 10.500l3 1.500v1.500H9zM16 10.500L13 12v1.500h2zM9.500 16h5L12 17.500z"/>',
+  archer: '<path fill-rule="evenodd" d="M12 1c6 1 9 6 9 12l1 9-6-3-4 3-4-3-6 3 1-9C3 7 6 2 12 1zM12 6c-3 0-5 2.500-5 5l-4-1 3 5c1 3 3.500 5 6 5s5-2 6-5l3-5-4 1c0-2.500-2-5-5-5zM8.500 11l2.700 1.300V14H9.500zM15.500 11l-2.700 1.300V14h1.700z"/>',
+  wolf: '<path fill-rule="evenodd" d="M4 2l5 5h4l9 6v3l-3 1-2-1-1 2-2-2-3 1 2 2 5 1-2 2-6-1-3 3H3l2-6-2-5 2-3zM10 10l3 1-1 1.500-2-.500z"/>',
+  skeleton: '<path fill-rule="evenodd" d="M12 2c5.500 0 9 3.700 9 8.500 0 2.800-1.200 4.700-3 5.900V20l-2 2v-2.500h-1.500V22h-2v-2.500h-1V22h-2v-2.500H8V22l-2-2v-3.600c-1.800-1.200-3-3.100-3-5.900C3 5.700 6.500 2 12 2zM8.500 9a2.300 2.300 0 100 4.600 2.300 2.300 0 000-4.600zM15.500 9a2.300 2.300 0 100 4.600 2.300 2.300 0 000-4.600zM12 13.500l-1.500 3h3z"/>',
+  orc: '<path fill-rule="evenodd" d="M7 3h10l3 5 3 1-2 4-1-1v5l-4 5H8l-4-5v-5l-1 1-2-4 3-1zM7 10l4 1.500V13H8zM17 10l-4 1.500V13h3zM7 14l2 3h6l2-3v5H7z"/>',
+  darkmage: '<path fill-rule="evenodd" d="M13 1c5 4 8 8 8 14l1 7H2l1-7C3 8 7 3 13 1zM12 8c-3 1-5 4-5 7.500 0 3 2 5 5 5s5-2 5-5C17 12 15 9 12 8zM10 13.500a1.500 1.500 0 100 3 1.500 1.500 0 000-3zM14 13.500a1.500 1.500 0 100 3 1.500 1.500 0 000-3z"/>',
+  ogre: '<path fill-rule="evenodd" d="M15 6l5-5v8c1 1 1 2 1 3l2 1-2 3-1-.5C19 19 16 22 12 22s-7-3-8-6.500l-1 .500-2-3 2-1c0-4 3-7 8-7zM7 11.500l4 1V14H8zM17 11.500l-4 1V14h3zM8 17h8l-1 2-1-1h-4l-1 1z"/>',
+  whelp: '<path fill-rule="evenodd" d="M2 2l8 6h4l8-6-3 9 3 3-4 1-2 5-4 3-4-3-2-5-4-1 3-3zM7.500 11.500l3.500 2v1.500l-2.500-.500zM16.500 11.500l-3.500 2v1.500l2.500-.500zM10 18l1 1.500h2l1-1.500-2 .500z"/>',
+};
+
+const ICONS = {
+  gold: '<path fill-rule="evenodd" d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 3.500a6.500 6.500 0 110 13 6.500 6.500 0 010-13zm0 2.200a4.300 4.300 0 100 8.600 4.300 4.300 0 000-8.600z"/>',
+  timber: '<path fill-rule="evenodd" d="M7 11a5.500 5.500 0 100 11 5.500 5.500 0 000-11zm0 3.500a2 2 0 110 4 2 2 0 010-4zM17 11a5.500 5.500 0 100 11 5.500 5.500 0 000-11zm0 3.500a2 2 0 110 4 2 2 0 010-4zM12 2a5.500 5.500 0 100 11 5.500 5.500 0 000-11zm0 3.500a2 2 0 110 4 2 2 0 010-4z"/>',
+  iron: '<path d="M7 6h10l1.500 4h-13zM5 12h14l4 8H1z"/>',
+  day: '<path d="M6 16a6 6 0 0112 0zM2 18h20v2.500H2zM11 3h2v4h-2zM3.500 8L5 6.500 8 9.500 6.500 11zM20.500 8L19 6.500l-3 3 1.500 1.500z"/>',
+  rest: '<path d="M10 2a7 7 0 108 10 6 6 0 01-8-10zM12 13c3 2 3.500 4 2 6h-4c-1.500-2 0-3 .500-4 1 1 1.500 1 1.500-2zM4 19l16 3-.500 1.500L4 20.500zM20 19L4 22l.500 1.500L20 20.500z"/>',
+  sword: '<path d="M21 3v4l-9.500 9.500-4-4L17 3zM5 11l8 8-2 2-2-2-3 3-4-4 3-3-2-2z"/>',
+  bow: '<path d="M6 2c8 1 13 5.500 13 10s-5 9-13 10v-2.500c6-1 10.500-4 10.500-7.500S12 5.500 6 4.500zM6 3h1.500v18H6zM2 11h9V8.500l5 3.500-5 3.500V13H2z"/>',
+  staff: '<path d="M3 19.500L13 9.500l1.500 1.500-10 10zM17 1.500a5.500 5.500 0 110 11 5.500 5.500 0 010-11z"/>',
+  spark: '<path d="M12 1l2.800 8.200L23 12l-8.200 2.800L12 23l-2.800-8.200L1 12l8.200-2.800z"/>',
+  dash: '<path d="M3 4h5l8 8-8 8H3l8-8zM12 4h4l8 8-8 8h-4l8-8z"/>',
+  end: '<path d="M5 2h14v3l-5 7 5 7v3H5v-3l5-7-5-7z"/>',
+  auto: '<path fill-rule="evenodd" d="M10 1h4l.500 3 2 1 3-1.500 2 3.500-2.500 2v2l2.500 2-2 3.500-3-1.500-2 1-.500 3h-4l-.500-3-2-1-3 1.500-2-3.500 2.500-2V9L2.500 7l2-3.500 3 1.500 2-1zM12 7a3.500 3.500 0 100 7 3.500 3.500 0 000-7z" transform="translate(0 2.500)"/>',
+  flag: '<path d="M4 2h2v20H4zM7 3c4-2 7 2.500 13 .500v10c-6 2-9-2.500-13-.500z"/>',
+  lock: '<path fill-rule="evenodd" d="M12 2a5 5 0 015 5v3h2.500v12h-15V10H7V7a5 5 0 015-5zm0 2.500A2.500 2.500 0 009.500 7v3h5V7A2.500 2.500 0 0012 4.500zm0 9a2 2 0 00-1 3.700V19h2v-1.800a2 2 0 00-1-3.700z"/>',
+  check: '<path d="M3 13l3-3 4 4 8-9 3 3-11 12z"/>',
+  chevron: '<path d="M4 9l3-3 5 5 5-5 3 3-8 8z"/>',
+  heart: '<path d="M12 21C5 16 2 12.500 2 8.500A5.200 5.200 0 0112 6a5.200 5.200 0 0110 2.500c0 4-3 7.500-10 12.500z"/>',
+  shield: '<path d="M12 2l9 3v6c0 6-4 9.500-9 11-5-1.500-9-5-9-11V5z"/>',
+  menu: '<path d="M3 5h18v3H3zM3 10.500h18v3H3zM3 16h18v3H3z"/>',
+  tavern: '<path fill-rule="evenodd" d="M4 7h12v2h2.500C21 9 22 10 22 12v3c0 2-1 3-3.500 3H16v4H4zm12 4.500v4h2.500c1 0 1-.500 1-1.500v-1c0-1 0-1.500-1-1.500zM7 10v9h2v-9zm4 0v9h2v-9zM5 3h3l2-1 2 1h3v3H5z"/>',
+  forge: '<path d="M7 4h15v3c-3 0-5 2-5 4h-4c0-2-3-3-5-3C5 8 3 6 2 4zM10 12h7v2c-1 1-1 3 0 4l2 1v3H7v-3l3-1c1-1 1-3 0-4z"/>',
+  temple: '<path d="M12 1l10 6v2H2V7zM4 10h3v9H4zM10.500 10h3v9h-3zM17 10h3v9h-3zM2 20h20v3H2z"/>',
+  library: '<path d="M2 4c4-1.500 7-1 9 1v15c-2-1.500-5-2-9-.800zM22 4c-4-1.500-7-1-9 1v15c2-1.500 5-2 9-.800z"/>',
+  sawmill: '<path fill-rule="evenodd" d="M12 1l2.500 3.500 4-1.300.300 4.200 4.200.300-1.300 4L23 12l-1.300.300 1.300 4-4.200.300-.300 4.200-4-1.300L12 23l-2.500-3.500-4 1.300-.300-4.200-4.200-.300 1.300-4L1 12l1.300-.300-1.3-4 4.200-.300.300-4.200 4 1.300zM12 9a3 3 0 100 6 3 3 0 000-6z"/>',
+  mine: '<path d="M2 9c2-4 7-7 13-6L14 5.500c-4-.500-8 .500-12 3.500zM22 9c-2-4-7-7-13-6l1 2.500c4-.500 8 .500 12 3.500zM4 20L15 7l2.500 2-11 13zM20 20L9 7 6.500 9l11 13z"/>',
+};
+
+const svg = (body, fill) => `<svg class="ico" viewBox="0 0 24 24" fill="${fill}" aria-hidden="true">${body}</svg>`;
+
+export const classIcon = (cls, color = '#2b1c12') => svg(PATHS[cls], color);
+export const foeIcon = (kind) => svg(FOES[kind], 'currentColor');
+export const icon = (name) => svg(ICONS[name], 'currentColor');
