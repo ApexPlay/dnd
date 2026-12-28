@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Hearth">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#12192b">
+  <meta name="theme-color" content="#2a1b13">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -25,30 +25,48 @@
     <section id="panel"></section>
   </div>
   <div id="dialog" hidden><div class="card"></div></div>
-  <div id="menu"><div class="card">
+  <div id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" hidden><div class="card">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="btnrow"><button id="confirm-no" type="button">Cancel</button><button id="confirm-yes" type="button" class="danger">OK</button></div>
+  </div></div>
+  <div id="menu">
+  <svg class="scene" aria-hidden="true" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice">
+    <g fill="#f6d9a0" opacity=".4"><circle cx="683" cy="93" r="2"/><circle cx="118" cy="53" r="2.6"/><circle cx="212" cy="203" r="2.6"/><circle cx="138" cy="275" r="1.4"/><circle cx="96" cy="60" r="2"/><circle cx="876" cy="51" r="1.4"/><circle cx="205" cy="298" r="2"/><circle cx="141" cy="79" r="1.4"/><circle cx="146" cy="219" r="1.4"/><circle cx="472" cy="39" r="2.6"/><circle cx="292" cy="164" r="2"/><circle cx="315" cy="292" r="1.4"/><circle cx="651" cy="108" r="1.4"/><circle cx="404" cy="206" r="1.4"/><circle cx="1141" cy="48" r="2.6"/><circle cx="142" cy="121" r="2"/><circle cx="1108" cy="234" r="2"/><circle cx="973" cy="248" r="2"/><circle cx="633" cy="143" r="1.4"/><circle cx="519" cy="57" r="2.6"/><circle cx="634" cy="284" r="2"/><circle cx="723" cy="245" r="2"/><circle cx="169" cy="76" r="2.6"/><circle cx="876" cy="100" r="2"/><circle cx="331" cy="266" r="2"/><circle cx="100" cy="55" r="2.6"/><circle cx="662" cy="190" r="2.6"/><circle cx="737" cy="270" r="2.6"/><circle cx="954" cy="51" r="1.4"/><circle cx="572" cy="258" r="2.6"/></g>
+    <path fill="#3a1d14" d="M0 520L190 300L330 450L520 250L700 470L920 220L1200 500V700H0z"/>
+    <path fill="#1d0f0b" d="M868 190C846 168 812 160 776 170C790 150 800 128 794 100C830 112 856 130 878 162C884 150 896 142 908 140L898 122L918 136L932 118L930 140L956 150L930 158C920 160 914 166 912 174C934 150 966 118 1022 106C1010 130 1014 150 1030 168C1000 164 978 172 964 194C952 184 938 182 926 190C918 206 890 214 868 208C848 222 822 224 796 214C824 216 848 208 868 190z"/>
+    <path fill="#2a150f" d="M0 600L150 450L300 560L440 430L610 590L810 410L980 550L1090 470L1200 560V700H0z"/>
+    <path fill="#1d0f0b" d="M0 650Q200 580 400 660Q600 700 800 650Q1000 590 1200 660V700H0z"/>
+    <path fill="#140a07" d="M468 628h52v72h-52zM524 612h62v88h-62zM590 636h46v64h-46zM640 604h66v96h-66zM710 630h54v70h-54z"/>
+    <path fill="#2a130c" d="M460 628L494 598L528 628zM516 612L555 570L594 612zM582 636L613 612L644 636zM632 604L673 556L714 604zM702 630L737 602L772 630z"/>
+    <path fill="#ffc765" d="M477 640h9v11h-9zM502 640h9v11h-9zM533 624h9v11h-9zM568 624h9v11h-9zM599 648h9v11h-9zM618 648h9v11h-9zM649 616h9v11h-9zM688 616h9v11h-9zM719 642h9v11h-9zM746 642h9v11h-9z"/>
+  </svg>
+  <div class="card">
+    <svg class="flame" aria-hidden="true" viewBox="0 0 32 36"><path fill="#b9461b" d="M17 1c2 8 12 12 12 22a13 12 0 0 1-26 0c0-6 3-9 6-12 0 4 2 6 4 6 3-4 1-10 4-16z"/><path fill="#e0a93a" d="M16 17c1 5 7 7 7 12a7 6 0 0 1-14 0c0-5 5-6 7-12z"/></svg>
     <h1>Dungeon Hearth</h1>
-    <p id="buildid"></p>
     <div id="home">
-      <p>Build a town. Lead a party. Clear the dungeons.</p>
+      <p class="tagline">Build a town. Lead a party. Clear the dungeons.</p>
       <div class="col">
-        <button id="resume" type="button">Continue your campaign</button>
+        <button id="resume" type="button" class="primary">Continue your campaign</button>
         <button id="resumeShared" type="button" hidden>Resume your shared game</button>
-        <button id="leave" type="button" class="warn" hidden>Leave the shared game</button>
+        <button id="leave" type="button" class="danger" hidden>Leave the shared game</button>
       </div>
       <div id="setup">
-        <label class="field">Your name <input id="name" type="text" maxlength="16" autocomplete="off" placeholder="for shared games"></label>
         <fieldset>
           <legend>New game</legend>
-          <label class="field">Friends joining <select id="humans"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
-          <label class="field">Computer players <select id="computers"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <div class="players">
+            <label class="field">Friends joining <select id="humans"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+            <label class="field">Computer players <select id="computers"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          </div>
           <p class="small">Everyone plays together against the dungeons, up to 5 players counting you.</p>
           <button id="new" type="button" class="primary">New campaign</button>
         </fieldset>
-        <fieldset>
-          <legend>Join a friend's game</legend>
+        <details class="friends" open>
+          <summary>Join a friend's game</summary>
+          <label class="field">Your name, shown in shared games <input id="name" type="text" maxlength="16" autocomplete="off" placeholder="for shared games"></label>
           <label class="field">Game code <input id="code" type="text" maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="8 characters"></label>
           <button id="join" type="button">Join</button>
-        </fieldset>
+        </details>
       </div>
       <p class="small" id="menunote"></p>
     </div>
@@ -60,9 +78,10 @@
       <p class="small" id="lobbynote"></p>
       <div class="col">
         <button id="start" type="button" class="primary">Start the game</button>
-        <button id="cancel" type="button">Cancel</button>
+        <button id="cancel" type="button" class="quiet">Cancel</button>
       </div>
     </div>
+    <p id="buildid"></p>
   </div></div>
   <noscript><p class="noscript">This game needs JavaScript turned on.</p></noscript>
   <script type="module" src="js/main.js"></script>
