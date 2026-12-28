@@ -176,6 +176,7 @@ export function battlePanel(camp, ui) {
   const mine = hero && (!v || v.turn === v.seat);
   const player = v && hero ? v.seats[v.turn] : null;
   const sp = u.special;
+  const full = sp && sp.kind === 'selfheal' && u.hp >= u.maxHp; // nothing for Second Wind to mend
   const hint = !mine ? (player ? `Waiting for ${esc(player.name || 'a friend')}${player.type === 'human' && !player.here ? ' (away: the computer is playing)' : ''}…` : `${esc(u.name)} is acting…`)
     : ui.mode === 'attack' ? `${esc(u.atk.name)}: tap an enemy with a red crosshair.`
     : ui.mode === 'special' ? `${esc(sp.name)}: ${sp.kind === 'area' ? 'tap a square' : sp.kind === 'heal' ? 'tap an ally' : 'tap an enemy'}.`
@@ -189,13 +190,14 @@ export function battlePanel(camp, ui) {
   const acts = mine
     ? `<div class="acts">
       <button type="button" data-act="attack" class="act${ui.mode === 'attack' ? ' on' : ''}" ${u.acted ? 'disabled' : ''}>${icon(weaponIcon(u.kind, u.atk))}<b>${u.atk.name}</b><small>+${u.atk.bonus} · ${damage(u.atk, u.dmgBonus)}</small></button>
-      <button type="button" data-act="special" class="act${ui.mode === 'special' ? ' on' : ''}" ${u.acted || u.uses <= 0 ? 'disabled' : ''} title="${esc(specialText(sp, u.atk, u.dmgBonus))}">${icon('spark')}<b>${sp.name}</b><small>${u.uses} left</small></button>
+      <button type="button" data-act="special" class="act${ui.mode === 'special' ? ' on' : ''}" ${u.acted || u.uses <= 0 || full ? 'disabled' : ''} title="${esc(full ? 'Already at full health.' : specialText(sp, u.atk, u.dmgBonus))}">${icon('spark')}<b>${sp.name}</b><small>${full && u.uses > 0 ? 'HP is full' : `${u.uses} left`}</small></button>
       <button type="button" data-act="dash" class="act" ${u.acted ? 'disabled' : ''}>${icon('dash')}<b>Dash</b><small>Move again</small></button></div>
       <p class="about">${esc(specialText(sp, u.atk, u.dmgBonus))}</p>` : '';
   const end = mine ? '<button type="button" data-act="end" class="primary">End turn</button>' : '';
-  const log = b.log.slice(-6).map((l) => `<div>${esc(l)}</div>`).join('');
+  const log = b.log.slice(-30).map((l) => `<div>${esc(l)}</div>`).join('');
+  const foes = b.units.filter((o) => o.team !== 'hero' && !o.down).length;
   return `${head}<p class="hint">${turn}${hint}</p>${acts}<div class="turnrow">${end}${auto}</div><div class="log">${log}</div>
-    <div class="leave"><button type="button" class="quiet" data-act="retreat">${icon('flag')}Retreat</button></div>`;
+    <div class="leave"><span class="round">Round ${b.round} · ${foes} ${foes === 1 ? 'foe' : 'foes'} left</span><button type="button" class="quiet" data-act="retreat">${icon('flag')}Retreat</button></div>`;
 }
 
 export function orderStrip(camp) {

@@ -325,6 +325,18 @@ function goblin(c, col, lw, o, archer) {
 const SPRITES = new Map();
 const BOX = 2.2, FOOT_X = 1.1, FOOT_Y = 1.75; // the sprite's size, and where the feet are in it, in units of s
 
+/** A shadow with a feathered edge, so things stand up off the floor. */
+function softShadow(c, x, y, rx, ry) {
+  c.save();
+  c.translate(x, y);
+  c.scale(rx, ry);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, 'rgba(0,0,0,0.6)'); g.addColorStop(0.6, 'rgba(0,0,0,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g;
+  c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill();
+  c.restore();
+}
+
 function makeSprite(kind, team, s, down, variant, dpr) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = Math.ceil(BOX * s * dpr);
@@ -336,6 +348,7 @@ function makeSprite(kind, team, s, down, variant, dpr) {
   const hero = team === 'hero';
   // the base everyone stands on tells the sides apart
   const rim = 3 / s;
+  softShadow(c, 0.05, 0.08, 0.56, 0.24);
   ellipse(c, 0, rim, 0.42, 0.16, hero ? CREAM : '#3a100b', INK, lw);
   ellipse(c, 0, 0, 0.42, 0.16, hero ? CLASSES[kind].color : '#7a2318', hero ? CREAM : '#3a100b', lw);
   ellipse(c, 0.02, 0.01, 0.27, 0.08, 'rgba(0,0,0,0.25)');
@@ -959,7 +972,7 @@ export class Stage {
 
     // the light
     for (const col of [2, 7]) {
-      const x = ox + (col + 0.5) * ts, y = oy - ts * 0.38;
+      const x = ox + (col + 0.5) * ts, y = oy - ts * 0.44;
       const g = c.createRadialGradient(x, y, 0, x, y, ts * 2.5);
       g.addColorStop(0, rgba(th.glow, 0.22)); g.addColorStop(1, rgba(th.glow, 0));
       circle(c, x, y, ts * 2.5, g);
@@ -994,7 +1007,7 @@ export class Stage {
     const x = ox + (tx + 0.5) * ts, y = oy + (ty + 0.5) * ts;
     const lw = Math.max(1.5, ts * 0.03);
     const poly = (pts, col) => shape(c, pts.map(([a, b]) => [x + a * ts, y + b * ts]), col, lw);
-    ellipse(c, x + ts * 0.04, y + ts * 0.3, ts * 0.45, ts * 0.16, 'rgba(0,0,0,0.35)');
+    softShadow(c, x + ts * 0.06, y + ts * 0.32, ts * 0.56, ts * 0.24);
     if (dungeon === 'crypt' && (tx + ty) % 2) { // a broken column
       poly([[-0.34, 0.2], [0.34, 0.2], [0.34, 0.36], [-0.34, 0.36]], dark);
       poly([[-0.24, 0.22], [-0.24, -0.34], [-0.1, -0.24], [0.02, -0.4], [0.14, -0.22], [0.24, -0.28], [0.24, 0.22]], light);
@@ -1011,6 +1024,7 @@ export class Stage {
     } else { // a boulder
       poly([[-0.43, 0.24], [-0.38, -0.08], [-0.16, -0.32], [0.14, -0.36], [0.36, -0.16], [0.43, 0.2], [0.24, 0.36], [-0.24, 0.37]], light);
       poly([[0.14, 0.36], [0.2, 0.06], [0.38, -0.1], [0.43, 0.2], [0.24, 0.36]], dark);
+      poly([[-0.43, 0.24], [-0.2, 0.17], [0.2, 0.18], [0.43, 0.2], [0.24, 0.36], [-0.24, 0.37]], mix(dark, '#000000', 0.3)); // weight at the foot
       stroke(c, [[x - ts * 0.16, y - ts * 0.3], [x - ts * 0.06, y - ts * 0.04], [x - ts * 0.18, y + ts * 0.14]], dark, lw);
     }
   }
@@ -1031,7 +1045,7 @@ export class Stage {
     if (dungeon !== 'lair') {
       const frame = this.still ? 0 : Math.floor(now / 180) % 2;
       const [outer, inner] = dungeon === 'crypt' ? ['#5fc7b4', '#e4fff6'] : ['#f08a2e', '#ffe08a'];
-      for (const col of [2, 7]) flame(c, ox + (col + 0.5) * ts, oy - ts * 0.38, ts * 0.17, frame, outer, inner);
+      for (const col of [2, 7]) flame(c, ox + (col + 0.5) * ts, oy - ts * 0.44, ts * 0.17, frame, outer, inner);
     }
     const marks = ui.marks || [];
     this.floorMarks(marks);
@@ -1136,13 +1150,21 @@ export class Stage {
       const area = new Set(move);
       if (hero) area.add(hero.y * W + hero.x);
       c.beginPath();
+      const d = Math.max(3, ts * 0.06);
+      const has = (x, y) => x >= 0 && x < W && y >= 0 && y < H && area.has(y * W + x);
       for (const key of area) {
         const x = key % W, y = Math.floor(key / W);
-        const l = ox + x * ts, t = oy + y * ts, r = l + ts, b = t + ts;
-        if (y === 0 || !area.has(key - W)) { c.moveTo(l, t); c.lineTo(r, t); }
-        if (y === H - 1 || !area.has(key + W)) { c.moveTo(l, b); c.lineTo(r, b); }
-        if (x === 0 || !area.has(key - 1)) { c.moveTo(l, t); c.lineTo(l, b); }
-        if (x === W - 1 || !area.has(key + 1)) { c.moveTo(r, t); c.lineTo(r, b); }
+        const l = ox + x * ts, t = oy + y * ts;
+        // each open side of the square, as (towards outside) and (along the side)
+        for (const [nx, ny, ax, ay] of [[0, -1, 1, 0], [0, 1, 1, 0], [-1, 0, 0, 1], [1, 0, 0, 1]]) {
+          if (has(x + nx, y + ny)) continue;
+          const px = l + (nx > 0 ? ts - d : nx < 0 ? d : 0), py = t + (ny > 0 ? ts - d : ny < 0 ? d : 0);
+          // at each end: stop short at an outer corner, run on at an inner one, meet the neighbour otherwise
+          const end = (way) => (!has(x + way * ax, y + way * ay) ? -d : has(x + way * ax + nx, y + way * ay + ny) ? d : 0);
+          const from = -end(-1), to = ts + end(1);
+          c.moveTo(px + ax * from, py + ay * from);
+          c.lineTo(px + ax * to, py + ay * to);
+        }
       }
       c.strokeStyle = '#8fd0e8'; c.lineWidth = 2.5; c.lineCap = 'round'; c.stroke();
     }

@@ -105,7 +105,9 @@ body[data-mode=battle] #panel { gap: 8px; padding: 12px; overflow-y: auto; overs
   #app, body[data-mode] #app { grid-template: "top top" var(--hud) "stage panel" minmax(0, 1fr) / minmax(0, 1fr) clamp(360px, 30vw, 440px); }
   #panel { border-top: 0; border-left: 3px solid var(--brass); }
   .cards { grid-template-columns: minmax(0, 1fr); }
-  #panel > .log { flex: 1 0 auto; }
+  #panel > .log { flex: 1 1 0; min-height: 8em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  #panel > .log::after { content: ''; flex: 1 1 0; }
+  #panel > .log div { flex: none; }
 }
 @media (max-height: 480px) and (orientation: landscape) { :root { --hud: 44px; } }
 
@@ -240,7 +242,9 @@ body[data-mode=battle] .about { margin-top: -2px; }
 .log { font-size: 14px; color: var(--cream-2); }
 .log div { border-left: 1px solid var(--walnut-3); padding-left: 8px; }
 .log div:last-child { color: var(--cream); }
-.leave { display: flex; justify-content: flex-end; margin-top: 8px; }
+@media not all and (min-width: 900px) and (min-aspect-ratio: 4/3) { @media not all and (max-height: 480px) and (orientation: landscape) { .log div:nth-last-child(n+7) { display: none; } } }
+.leave { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.round { font-size: 13px; color: var(--cream-2); }
 @media (max-width: 520px) { body[data-mode=battle] #panel { gap: 6px; padding: 8px 12px; } .leave { margin-top: 0; } .turnrow button { min-height: 48px; } }
 
 /* turn order over the top of the board */
