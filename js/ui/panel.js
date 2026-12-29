@@ -165,7 +165,7 @@ export function basePanel(camp, ui) {
   return `<nav class="tabs">${tabs.map(([id, name]) => `<button type="button" data-act="tab" data-tab="${id}" class="${ui.tab === id ? 'on' : ''}" aria-pressed="${ui.tab === id}">${name}${id === 'quests' ? badge : ''}</button>`).join('')}</nav>
     <div class="body">${body}</div>
     <div class="campbar"><div><b>Rest a day</b><small>Everyone heals ${camp.buildings.temple ? 'fully' : 'half'}${pays ? ` · town pays ${pays}` : ''}</small></div>
-      <button type="button" data-act="rest" title="An action: a day passes, heroes heal and the town pays out">${icon('rest')}Rest</button></div>`;
+      <button type="button" data-act="rest" title="An action: a day passes, heroes heal and the town pays out">${icon('rest')}<span>Rest</span></button></div>`;
 }
 
 export function battlePanel(camp, ui) {

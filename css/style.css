@@ -146,8 +146,9 @@ body[data-mode=battle] #panel { gap: 8px; padding: 12px; overflow-y: auto; overs
 .campbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 6px 12px; background: var(--walnut-2); border-top: 1px solid var(--walnut-3); }
 .campbar > div { min-width: 0; }
 .campbar small { display: block; color: var(--cream-2); }
+.campbar small span { white-space: nowrap; }
 .campbar small .ico { width: 14px; height: 14px; vertical-align: -2px; }
-.campbar button { flex: none; background: var(--walnut); }
+.campbar button { flex: none; min-width: 9.5em; background: var(--walnut); font-variant-numeric: tabular-nums; }
 .campbar button:disabled { background: var(--paper-2); }
 
 /* heroes */

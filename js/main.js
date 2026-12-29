@@ -11,6 +11,8 @@ const KEY = 'dnd-save';
 const SHARED = 'dnd-shared'; // a shared game this device leads
 const JOINED = 'dnd-joined'; // the last game this device joined
 const PACE = 520; // milliseconds between the computer's turns
+const RESTED = 'dnd-rested'; // when the Rest button is ready again, and for which campaign
+const REST_WAIT = 30000; // milliseconds
 const LEADER_ONLY = ['rest', 'build', 'recruit', 'preview', 'enter', 'pick', 'continue', 'leave', 'done', 'retreat'];
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -18,7 +20,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 let camp = null;
 let session = null; // a game with more than one seat: { role, seats, seat, room, started, code }
 // shown at the foot of the page; goes up with every release (see CLAUDE.md)
-const RELEASE = '1.1';
+const RELEASE = '1.2';
 let solo = false; // is there a campaign of one's own to carry on
 let dmHere = false; // in a game of one's own, the monsters are played by hand on this device
 let ended = { at: 0, count: -1 }; // the last 'end turn' a friend sent
@@ -106,6 +108,27 @@ function apply(cmd) {
   return r;
 }
 
+// The wait is kept by the clock, outside the campaign, so that saves replay as before. It is stored so
+// that reloading the page does not skip it.
+let rested = read(RESTED);
+/** Milliseconds until this device may rest the party again. */
+function restWait() {
+  if (rested?.seed !== camp.seed) return 0;
+  return Math.max(0, Math.min(REST_WAIT, rested.until - Date.now()));
+}
+
+/** Counts down on the Rest button, in place, so the panel is not redrawn under the player's finger. */
+function showRestWait() {
+  if (session && session.role === 'friend') return; // theirs is always off: resting is the leader's
+  const button = $('panel').querySelector('[data-act="rest"]');
+  if (!button) return;
+  const left = Math.ceil(restWait() / 1000);
+  const label = left ? `Rest in ${left}s` : 'Rest';
+  const span = button.querySelector('span');
+  if (span.textContent !== label) span.textContent = label;
+  button.disabled = left > 0;
+}
+
 /** Gives a command to the game, saving and showing what came of it. A friend asks the leader. */
 function act(cmd, quiet = false) {
   if (session && session.role === 'friend') {
@@ -118,9 +141,14 @@ function act(cmd, quiet = false) {
     session.room.send(cmd);
     return { ok: true };
   }
+  if (cmd.type === 'rest' && restWait()) return { error: 'The party has only just rested.' };
   const n = camp.commands.length;
   const r = apply(cmd);
   if (r.error) { if (!quiet) toast(r.error); return r; }
+  if (cmd.type === 'rest') {
+    rested = { seed: camp.seed, until: Date.now() + REST_WAIT };
+    write(RESTED, rested);
+  }
   save();
   if (session && session.room) session.room.pass(n, cmd);
   return r;
@@ -610,6 +638,7 @@ function frame(now) {
     stage.drawBase(camp, ui, now);
   }
   render();
+  showRestWait();
 }
 
 const loaded = load();
